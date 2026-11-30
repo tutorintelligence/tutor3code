@@ -7,6 +7,7 @@ import {
   composerMathRanges,
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
+import { withSlashSkillTokens } from "./panes/antigravitySkillChips";
 import { markdownMathRanges } from "~/markdown/wordsHast";
 
 export type ComposerPromptSegment =
@@ -99,7 +100,10 @@ function collectModelTokens(text: string, inlineTokens: ReadonlyArray<ComposerIn
 }
 
 export function collectComposerPromptInlineTokens(text: string) {
-  const inlineTokens = collectComposerInlineTokens(text, { findMath: markdownMathRanges });
+  const inlineTokens = withSlashSkillTokens(
+    text,
+    collectComposerInlineTokens(text, { findMath: markdownMathRanges }),
+  );
   const models = collectModelTokens(text, inlineTokens);
   const tokens =
     models.length === 0

@@ -59,6 +59,7 @@ import type { ComposerSubmissionIntent } from "../../composer-logic";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../../state/server";
+import { queuedEditModelBlockReason } from "../../panes/oldServerGates";
 import {
   environmentThreadDetails,
   environmentThreadShells,
@@ -484,6 +485,19 @@ export function useQueuedRunEdit(input: {
       editing.existingAttachments.length === 0 &&
       newAttachments.length === 0
     ) {
+      return;
+    }
+    const oldServerBlock = queuedEditModelBlockReason({
+      environmentId,
+      original: editing.originalModelSelection,
+      next:
+        !editing.followsThreadSelection ||
+        useComposerDraftStore.getState().getComposerDraft(draftTarget)?.modelSelectionExplicit
+          ? content.modelSelection
+          : undefined,
+    });
+    if (oldServerBlock !== null) {
+      setThreadError(editing.threadId, oldServerBlock);
       return;
     }
     // The save's result decides the edit's fate, even if the run starts meanwhile.

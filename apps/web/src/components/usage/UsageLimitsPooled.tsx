@@ -39,6 +39,7 @@ import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
+import { ForkLimitReasons } from "../../panes/ForkLimitReasons";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -782,6 +783,7 @@ export function UsageLimitsPooled({
           </Button>
         </section>
       ))}
+      <ForkLimitReasons presentations={presentations} />
       <LimitNotices notices={notices} />
     </div>
   );

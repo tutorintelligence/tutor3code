@@ -17,6 +17,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { ScopedSwitch } from "./ScopedSwitch";
+import { V012SettingsOnly } from "../../panes/oldServerGates";
 import {
   SettingResetButton,
   SettingsPageContainer,
@@ -42,8 +43,10 @@ export function LabsSettingsPanel() {
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
-        <WorkflowsRow />
-        <WorkflowSkippedRunsRow />
+        <V012SettingsOnly>
+          <WorkflowsRow />
+          <WorkflowSkippedRunsRow />
+        </V012SettingsOnly>
         <PromptSuggestionsRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />

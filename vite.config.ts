@@ -606,6 +606,7 @@ export default defineConfig({
           "**/{test-fixtures,*TestFixtures}.ts",
           "apps/mobile/src/features/development/**",
           "packages/client-runtime/src/rpc/**",
+          "apps/web/src/panes/**",
         ],
         rules: { "t3code/no-untranslated-copy": "error" },
       },

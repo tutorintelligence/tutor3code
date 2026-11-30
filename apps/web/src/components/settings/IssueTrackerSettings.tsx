@@ -33,6 +33,7 @@ import { Collapsible, CollapsibleContent } from "../ui/collapsible";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
 import { SecretInput } from "./SecretInput";
+import { singleScopePick } from "../../panes/oldServerGates.logic";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
@@ -292,6 +293,8 @@ function ProjectBindings({
     label: `bind project to ${tracker.displayName}`,
   });
   const [picks, setPicks] = useState<Partial<Record<ProjectId, ReadonlyArray<string>>>>({});
+  const keepsSeveralScopes =
+    useServerConfigs().get(environmentId)?.environment.capabilities.issueTrackerAccounts === true;
   const [saving, setSaving] = useState(false);
   const held = Object.values(picks).some((scopes) => scopes !== undefined);
   if (held && !saving && !refreshing && !refreshFailed) setPicks({});
@@ -302,7 +305,11 @@ function ProjectBindings({
 
   const change = async (projectId: ProjectId, scopes: ReadonlyArray<string>) => {
     if (busy) return;
-    const binding = issueTrackerBindingFor(tracker, bound(projectId), scopes);
+    const binding = issueTrackerBindingFor(
+      tracker,
+      bound(projectId),
+      keepsSeveralScopes ? scopes : singleScopePick(bound(projectId), scopes),
+    );
     const before = picks[projectId];
     setSaving(true);
     setPicks((current) => ({

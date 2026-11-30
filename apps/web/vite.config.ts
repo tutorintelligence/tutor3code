@@ -159,6 +159,25 @@ const browserTestProject = {
   },
 } satisfies TestProjectInlineConfiguration;
 
+// The render counts of the fork's split panes. Run with `--project renders`.
+const renderScenariosProject = {
+  ...browserTestProject,
+  test: {
+    ...browserTestProject.test,
+    name: "renders",
+    include: ["test/*.renders.tsx"],
+    // A scenario mounts the whole app, which outlasts 15s on a loaded machine.
+    hookTimeout: 60_000,
+    testTimeout: 60_000,
+    setupFiles: ["./test/renderCounter.ts", ...browserTestProject.test.setupFiles],
+    browser: {
+      ...browserTestProject.test.browser,
+      // Vitest names each instance in place, so a shared array would clash with the browser project.
+      instances: [{ browser: "chromium" }],
+    },
+  },
+} satisfies TestProjectInlineConfiguration;
+
 function resolveDevProxyTarget(
   backendPort: string | undefined,
   wsUrl: string | undefined,
@@ -417,7 +436,11 @@ export default defineConfig(({ command }) => {
     },
     worker: { format: "es" },
     test: {
-      projects: [defineProject(unitTestProject), defineProject(browserTestProject)],
+      projects: [
+        defineProject(unitTestProject),
+        defineProject(browserTestProject),
+        defineProject(renderScenariosProject),
+      ],
     },
   };
 });

@@ -170,8 +170,8 @@ import {
 import {
   type ComposerCitationCommentRequest,
   type ComposerPromptEditorHandle,
-  ComposerPromptEditorTiptap as ComposerPromptEditor,
 } from "../ComposerPromptEditorTiptap";
+import { PasteCollapseEditor as ComposerPromptEditor } from "../../panes/PasteCollapseEditor";
 import {
   ComposerContextActionsContext,
   composerContextRecordsFromDraft,
@@ -276,6 +276,7 @@ import {
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
+import { useAntigravityComposerSkillChips } from "../../panes/antigravitySkillChips";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Kbd } from "../ui/kbd";
 import { useSoftwareKeyboardOpen } from "../../hooks/useSoftwareKeyboardOpen";
@@ -311,7 +312,9 @@ import {
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
+import { promptHistoryFor, useRememberPromptHistory } from "../../panes/promptHistoryMemory";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
+import { useSelectionInputOffer } from "../../panes/useSelectionInputOffer";
 import { useFreshSessionArmed } from "./freshSessionArms";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
@@ -1055,6 +1058,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSkills = selectedProviderStatus
     ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SKILLS;
+  const composerChipSkills = useAntigravityComposerSkillChips(
+    selectedProviderSkills,
+    selectedProviderStatus,
+    providerStatuses,
+    gitCwd,
+  );
   const selectedProviderSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
@@ -2580,7 +2589,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !showProviderUnavailable
       ? promptSuggestion
       : null;
+  const selectionInputOffer = useSelectionInputOffer({
+    formRef: composerFormRef,
+    promptRef,
+    prompt,
+    offerable:
+      !speechInput.freezesEditor &&
+      !isComposerApprovalState &&
+      !activePendingProgress &&
+      !projectSelectionRequired &&
+      !showProviderUnavailable,
+    replace: applyPromptReplacementStable,
+  });
 
+  useRememberPromptHistory(composerDraftTarget, promptHistoryEntries);
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem?: boolean) => {
     if (key === "Escape" && composerSendHeld && !event.isComposing) {
       cancelHeldSend();
@@ -2597,7 +2619,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isSoftwareKeyboardOpen,
       isLiteralPendingAnswer,
       pendingUserInputs,
-      promptHistoryEntries,
+      promptHistoryEntries: promptHistoryFor(composerDraftTarget, promptHistoryEntries),
       promptHistoryPositionRef,
       composerDraftTarget,
       promptRef,
@@ -3784,7 +3806,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   {prompt.trim() ? (
                     <CollapsedComposerPromptPreview
                       prompt={prompt}
-                      skills={selectedProviderSkills}
+                      skills={composerChipSkills}
                       contextRecords={composerContextRecords}
                       theme={resolvedTheme}
                     />
@@ -3956,13 +3978,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     editorRef={composerEditorRef}
                     richTextEnabled={settings.composerRichTextEnabled}
                     literalText={isLiteralPendingAnswer}
+                    keywordProvider={selectedProvider}
                     isPathQueryActive={isPathQueryActiveStable}
                     value={activePendingProgress ? activePendingProgress.customAnswer : prompt}
                     cursor={composerCursor}
                     contextRecords={composerContextRecords}
                     buildContextClipboardFragment={buildContextClipboardFragmentStable}
                     importContextFragment={importContextFragmentStable}
-                    skills={selectedProviderSkills}
+                    skills={composerChipSkills}
                     className={cn(showMobilePendingAnswerActions && "max-sm:pb-12")}
                     onChange={onPromptChangeStable}
                     onCommandKeyDown={onComposerCommandKeyStable}
@@ -3989,10 +4012,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt("Choose a project above to start a thread")
                             : showProviderUnavailable
                               ? gt("Enable a provider in Settings to send a message")
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : (selectionInputOffer ??
+                                offeredPromptSuggestion ??
+                                m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
-                      offeredPromptSuggestion !== null ? (
+                      selectionInputOffer !== null ? (
+                        <span className="ml-2 inline-flex align-[1px]">
+                          <Kbd variant="outline">⇥ Tab</Kbd>
+                        </span>
+                      ) : offeredPromptSuggestion !== null ? (
                         // The placeholder ignores pointer events so clicks reach the editor; only this hint opts back in.
                         <button
                           type="button"

@@ -172,7 +172,13 @@ const base = (threadId: ThreadId, runId: RunId, id: string, ordinal: number) => 
   updatedAt: AT,
 });
 
-function userItem(threadId: ThreadId, runId: RunId, id: string, ordinal: number, text: string) {
+export function userItem(
+  threadId: ThreadId,
+  runId: RunId,
+  id: string,
+  ordinal: number,
+  text: string,
+) {
   return {
     ...base(threadId, runId, id, ordinal),
     type: "user_message",
@@ -714,6 +720,19 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
       if (previous) handlers[method] = previous;
       else delete handlers[method];
     },
+  };
+}
+
+/** Whether the app holds a live subscription to the thread, so events reach it. */
+export function isThreadSubscribed(threadId: ThreadId): boolean {
+  return threadSubscribers.has(threadId);
+}
+
+export function runningRun(threadId: ThreadId, id: string, ordinal: number, userMessageId: string) {
+  return {
+    ...run(threadId, RunId.make(id), ordinal, userMessageId),
+    status: "running" as const,
+    completedAt: null,
   };
 }
 

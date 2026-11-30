@@ -65,6 +65,7 @@ import {
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
+import { V012Checkouts } from "../../panes/oldServerGates";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ProjectIconPickerDialog = lazy(() =>
@@ -693,8 +694,14 @@ function ProjectDetail({
         </SettingsSection>
         <ProjectDefaultsSettings category="project" />
         <ProjectActionsSettings />
-        <ProjectRepositoriesSettings members={group.memberProjects} />
-        <ProjectWorktreeLayoutSettings members={group.memberProjects} />
+        <V012Checkouts members={group.memberProjects}>
+          {(members) => (
+            <>
+              <ProjectRepositoriesSettings members={members} />
+              <ProjectWorktreeLayoutSettings members={members} />
+            </>
+          )}
+        </V012Checkouts>
         {checkoutChoices}
         <SettingsSection title={gt("Danger")}>
           <SettingsRow

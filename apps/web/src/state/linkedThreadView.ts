@@ -48,6 +48,9 @@ export function useLinkedThreadOpener(
     thread === undefined || connected ? null : viaEnvironmentId,
     thread?.environmentId,
   );
+  const viaConfig = useEnvironment(viaEnvironmentId)?.serverConfig;
+  const viaStreamsLinkedThreads =
+    viaConfig == null || viaConfig.environment.capabilities.linkThreadStream === true;
   if (thread === undefined) return null;
   const resolved = resolveLinkedThreadOpen({
     environmentId: thread.environmentId,
@@ -55,6 +58,7 @@ export function useLinkedThreadOpener(
     own: own === null ? undefined : { connected },
     linked: links.has(thread.environmentId),
   });
+  if (resolved !== "direct" && !viaStreamsLinkedThreads) return null;
   const mode = resolved === "direct" ? "direct" : "linked";
   return {
     mode,

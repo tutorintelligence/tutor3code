@@ -4,6 +4,7 @@ import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { T, useGT } from "gt-react";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
+import { matchSlashSkills } from "../../panes/antigravitySkillChips";
 
 import { useRightPanelStore } from "~/rightPanelStore";
 import { SKILL_CHIP_ICON_SVG } from "../composerInlineChip";
@@ -19,7 +20,10 @@ function SkillInlineText(props: {
   environmentId: EnvironmentId | null;
 }) {
   const chips: Array<{ start: number; end: number; node: ReactNode }> = [];
-  for (const { start, end, skill, rawText } of matchInlineSkills(props.text, props.skills)) {
+  for (const { start, end, skill, rawText } of [
+    ...matchInlineSkills(props.text, props.skills),
+    ...matchSlashSkills(props.text, props.skills),
+  ]) {
     chips.push({
       start,
       end,

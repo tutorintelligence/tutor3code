@@ -326,6 +326,7 @@ describe("add surface launcher", () => {
       const event = new KeyboardEvent("keydown", {
         key: "t",
         ctrlKey: true,
+        altKey: true,
         bubbles: true,
         cancelable: true,
       });

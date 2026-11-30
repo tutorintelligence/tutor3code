@@ -57,10 +57,12 @@ import { DeviceStreamView } from "../device/DeviceStreamView";
 import type { DeviceScreenSize } from "@t3tools/client-runtime/device/stream";
 import { Atom } from "effect/reactivity";
 import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamSession";
+import { usePaneDeviceViewScope } from "../../panes/paneContext";
 import type { PreviewStreamViewport } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { previewBridge } from "./previewBridge";
 import { PreviewUnreachable } from "./PreviewUnreachable";
 import { showPreviewPopup } from "./showPreviewPopup";
+import { FloatingPreviewExtras } from "../../panes/FloatingPreviewExtras";
 import {
   type PreviewMiniPlayerGesture,
   settlePreviewMiniPlayerResize,
@@ -126,8 +128,9 @@ const streamedSourceKey = (threadRef: ScopedThreadRef, sourceKey: string) =>
 const miniPlayerDeviceViewId = (
   threadRef: ScopedThreadRef,
   source: Extract<PreviewMiniPlayerSource, { kind: "device" }>,
+  paneScope = "",
 ) =>
-  `preview-mini-player\u0000${deviceScreenKey(threadRef.environmentId, source.hostId, source.deviceId)}`;
+  `preview-mini-player\u0000${paneScope}${deviceScreenKey(threadRef.environmentId, source.hostId, source.deviceId)}`;
 
 function useBrowserMiniPlayerSource(threadRef: ScopedThreadRef | null, tabId: string | null) {
   const previewState = useThreadPreviewState(threadRef);
@@ -176,9 +179,10 @@ export function useThreadPreviewCanvasSource(
     source?.kind === "browser" ? source.tabId : null,
   );
   const sourceKey = source ? previewMiniPlayerSourceKey(source) : null;
+  const paneScope = usePaneDeviceViewScope();
   const screen = useAtomValue(
     threadRef && source?.kind === "device"
-      ? deviceStreamScreenAtom(miniPlayerDeviceViewId(threadRef, source))
+      ? deviceStreamScreenAtom(miniPlayerDeviceViewId(threadRef, source, paneScope))
       : NO_DEVICE_SCREEN_ATOM,
   );
   const heldSource = useHeldSourceSize((state) =>
@@ -382,7 +386,7 @@ function DeviceMiniPlayer({
 }: Props & { readonly source: Extract<PreviewMiniPlayerSource, { kind: "device" }> }) {
   const gt = useGT();
   const { state: deviceState } = useDeviceState(threadRef.environmentId);
-  const viewId = miniPlayerDeviceViewId(threadRef, source);
+  const viewId = miniPlayerDeviceViewId(threadRef, source, usePaneDeviceViewScope());
   const screen = useAtomValue(deviceStreamScreenAtom(viewId));
   const sourceSize = resolveDeviceMiniPlayerSourceSize(source.platform, screen);
   const device = deviceState.devices.find(
@@ -662,6 +666,7 @@ function MiniPlayerShell({
                 <PanelRightIcon />
               </SharedTooltipTrigger>
               {pillActions}
+              <FloatingPreviewExtras threadRef={threadRef} miniPlayer={miniPlayer} />
               <SharedTooltipTrigger
                 render={
                   <Button
