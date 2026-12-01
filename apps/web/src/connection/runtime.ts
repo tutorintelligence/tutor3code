@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";
 
 import { isGuestPage } from "../guestPage";
+import { readHostWsRolloverMs } from "../hostConfig";
 
 import * as Runtime from "../lib/runtime";
 import * as BackgroundActivityReporter from "../lib/backgroundActivityReporter";
@@ -32,12 +33,15 @@ type ConnectionLayerSource =
   | typeof BackgroundActivityReporter.layerObserver
   | typeof BackgroundActivityReporter.layer;
 
+const configuredWsRolloverMs = readHostWsRolloverMs();
+
 const layerProvidedClientConnection = layerSnapshotLoader.pipe(
   Layer.provideMerge(
     Connection.layerWithOptions({
       environmentThemes: true,
       usageLimitSources: true,
       usageLimitsCommand: true,
+      ...(configuredWsRolloverMs !== undefined ? { wsRolloverMs: configuredWsRolloverMs } : {}),
     }),
   ),
   Layer.provideMerge(

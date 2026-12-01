@@ -208,8 +208,14 @@ interface EnvironmentServiceScope {
   readonly scope: Scope.Closeable;
 }
 
+export interface EnvironmentRegistryOptions {
+  readonly wsRolloverMs?: number;
+}
+
 /** @public */
-export const make = Effect.gen(function* () {
+export const makeWithOptions = Effect.fn("EnvironmentRegistry.make")(function* (
+  options: EnvironmentRegistryOptions = {},
+) {
   const registryScope = yield* Scope.Scope;
   const storage = yield* Persistence.ConnectionTargetStore;
   const registrations = yield* Persistence.ConnectionRegistrationStore;
@@ -369,6 +375,7 @@ export const make = Effect.gen(function* () {
             // Seed the intent to avoid publishing a false switched-off state
             // before an enabled, compatible environment starts connecting.
             initiallyDesired: entry.enabled && entry.unsupportedReason === undefined,
+            ...(options.wsRolloverMs !== undefined ? { wsRolloverMs: options.wsRolloverMs } : {}),
             learnRoutes: (input) => learnRoutes({ environmentId, ...input }),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
@@ -1216,4 +1223,10 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(EnvironmentRegistry, make);
+/** @public */
+export const make = makeWithOptions();
+
+export const layerWithOptions = (options: EnvironmentRegistryOptions = {}) =>
+  Layer.effect(EnvironmentRegistry, makeWithOptions(options));
+
+export const layer = layerWithOptions();

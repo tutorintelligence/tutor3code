@@ -71,11 +71,18 @@ export const watchDiscoveredCompatibility = Effect.fn("connection.watchDiscovere
   },
 );
 
-export function layerWithOptions(options: RpcSession.RpcSessionOptions) {
+export interface ConnectionLayerOptions extends RpcSession.RpcSessionOptions {
+  readonly wsRolloverMs?: number;
+}
+
+export function layerWithOptions(options: ConnectionLayerOptions) {
+  const { wsRolloverMs, ...sessionOptions } = options;
   const layerDriver = ConnectionDriver.layer.pipe(
-    Layer.provide(Layer.mergeAll(ConnectionResolver.layer, RpcSession.layer(options))),
+    Layer.provide(Layer.mergeAll(ConnectionResolver.layer, RpcSession.layer(sessionOptions))),
   );
-  const layerRegistry = EnvironmentRegistry.layer.pipe(Layer.provide(layerDriver));
+  const layerRegistry = EnvironmentRegistry.layerWithOptions(
+    wsRolloverMs !== undefined ? { wsRolloverMs } : {},
+  ).pipe(Layer.provide(layerDriver));
   const layerOnboarding = ConnectionOnboarding.layer.pipe(Layer.provide(layerRegistry));
   const layerConnectionServices = Layer.mergeAll(
     layerRegistry,
