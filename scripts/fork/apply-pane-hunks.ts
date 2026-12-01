@@ -87,6 +87,7 @@ const ISSUE_TRACKER_SETTINGS = "apps/web/src/components/settings/IssueTrackerSet
 const LINKED_THREAD_VIEW = "apps/web/src/state/linkedThreadView.ts";
 const QUEUED_RUN_EDIT = "apps/web/src/components/chat/useQueuedRunEdit.ts";
 const THREAD_ACTIVITY_BANNERS = "apps/web/src/components/chat/ThreadActivityBanners.tsx";
+const BACKGROUND_WORK_DETAILS = "apps/web/src/components/chat/BackgroundWorkDetails.tsx";
 const REOPEN_CLOSED_VIEW_SHORTCUT = "apps/web/src/components/ReopenClosedViewShortcut.tsx";
 const PREVIEW_MANAGER = "apps/desktop/src/preview/Manager.ts";
 const THREAD_DETAILS_PANEL = "apps/web/src/components/chat/ThreadDetailsPanel.tsx";
@@ -1564,6 +1565,28 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
       file: THREAD_PREVIEW_MINI_PLAYER,
       anchor: `  const viewId = miniPlayerDeviceViewId(threadRef, source);\n`,
       replacement: `  const viewId = miniPlayerDeviceViewId(threadRef, source, usePaneDeviceViewScope());\n`,
+    },
+  ],
+  // Each task of the background work dialog shows its time and tokens, and a subagent opens to
+  // show what its thread did, thinking included.
+  "r21-background-work-details": [
+    {
+      id: "r21-background-work-details-1",
+      file: BACKGROUND_WORK_DETAILS,
+      anchor: `import { ShellCommandBlock } from "./ShellCommandBlock";\n`,
+      replacement: `import { ShellCommandBlock } from "./ShellCommandBlock";\nimport { BackgroundWorkTaskSection } from "../../panes/BackgroundWorkTaskSection";\n`,
+    },
+    {
+      id: "r21-background-work-details-2",
+      file: BACKGROUND_WORK_DETAILS,
+      anchor: `                <section key={task.taskId} className="space-y-2 text-sm">\n                  <div className="flex items-baseline justify-between gap-3">\n                    <h3 className="font-medium">{title}</h3>\n                    <span className="shrink-0 text-xs text-muted-foreground">\n                      {backgroundWorkHoldsCompletion([task])\n                        ? gt("Waiting", { $context: "status of background work" })\n                        : gt("Running", { $context: "status of background work" })}\n                    </span>\n                  </div>\n`,
+      replacement: `                <BackgroundWorkTaskSection\n                  key={task.taskId}\n                  environmentId={props.environmentId}\n                  item={item}\n                  childThreadId={childThreadId}\n                  title={title}\n                  status={\n                    backgroundWorkHoldsCompletion([task])\n                      ? gt("Waiting", { $context: "status of background work" })\n                      : gt("Running", { $context: "status of background work" })\n                  }\n                >\n`,
+    },
+    {
+      id: "r21-background-work-details-3",
+      file: BACKGROUND_WORK_DETAILS,
+      anchor: `                </section>\n`,
+      replacement: `                </BackgroundWorkTaskSection>\n`,
     },
   ],
 };

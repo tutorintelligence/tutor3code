@@ -155,6 +155,16 @@ function BackgroundTokensLabel({
   );
 }
 
+/** The tokens of one working subagent, whatever the readout setting says. */
+export function useSubagentWorkTokens(
+  parentRef: ScopedThreadRef,
+  subagentId: NodeId | null,
+): number | null {
+  return useAtomValue(workingSubagentTokensAtom(threadKey(parentRef)), (all) =>
+    subagentId === null ? null : (all.get(subagentId) ?? null),
+  );
+}
+
 /** In the row of one subagent, before its time: its tokens while it works. */
 export function SubagentWorkTokens(props: { parentRef: ScopedThreadRef; subagentId: NodeId }) {
   return useShowWorkTokens() ? <SubagentTokensLabel {...props} /> : null;
