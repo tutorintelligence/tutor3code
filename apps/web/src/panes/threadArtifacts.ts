@@ -7,7 +7,16 @@ import {
 import { isClaudeArtifactUrl } from "./artifactLinks";
 
 const ARTIFACT_PATH = /^\/(?:code\/)?artifact\/([A-Za-z0-9_-]{8,})\/?$/;
-const ARTIFACT_TEXT_URL = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/g;
+const ARTIFACT_TEXT_URL =
+  /https:\/\/(?:claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+|[a-z0-9.-]*tutorintelligence\.com\/(?:internal\/)?pages\/[A-Za-z0-9_-]+)/g;
+// Grippy Pages: `/pages/<id>` on a console host, `/internal/pages/<id>` on other Tutor hosts.
+const PAGE_HOST = /(?:^|\.)tutorintelligence\.com$/;
+const PAGE_PATH = /^\/(?:internal\/)?pages\/[A-Za-z0-9_-]{6,}$/;
+const PAGE_PUBLISH_TOOL = /(?:^|__)pagesPublish$/;
+const PAGE_DELETE_TOOL = /(?:^|__)pagesDelete$/;
+const PAGE_PUBLISH_COMMAND = /\btip\s+pages\s+publish\b|\bgrippy\s+call\s+pagesPublish\b/;
+const COMMAND_TITLE = /--title[= ]+(?:"([^"]+)"|'([^']+)'|(\S+))/;
+const PUBLISHED_TITLE = /Published (?:'([^']+)'|"([^"]+)") v\d+/;
 const ARTIFACT_TOOLS: ReadonlySet<string> = new Set([
   "Artifact",
   "ArtifactData",
@@ -63,12 +72,19 @@ function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
 
-/** The URL without hash, query and trailing slash. Null for a URL that is no artifact page. */
+/**
+ * The URL without hash, query and trailing slash. Null for a URL that is no claude.ai artifact
+ * and no Grippy Page.
+ */
 function artifactUrlKey(raw: string): string | null {
   if (!URL.canParse(raw)) return null;
   const parsed = new URL(raw);
-  if (parsed.protocol !== "https:" || parsed.hostname !== "claude.ai") return null;
+  if (parsed.protocol !== "https:") return null;
   const path = parsed.pathname.replace(/\/$/, "");
+  if (PAGE_HOST.test(parsed.hostname)) {
+    return PAGE_PATH.test(path) ? `https://${parsed.hostname}${path}` : null;
+  }
+  if (parsed.hostname !== "claude.ai") return null;
   if (!ARTIFACT_PATH.test(path)) return null;
   const url = `https://claude.ai${path}`;
   return isClaudeArtifactUrl(url) ? url : null;
@@ -82,7 +98,31 @@ function fetchCandidateKey(threadId: string, itemId: string): string {
   return `${threadId}\u0000${itemId}`;
 }
 
-/** Reads the URLs that the thread's own items name: Artifact tool calls and agent text. */
+function firstMatch(match: RegExpMatchArray | null): string | undefined {
+  return match?.slice(1).find((group) => group !== undefined);
+}
+
+/** The page that the output of `tip pages publish` or `tip grippy call pagesPublish` names. */
+export function readPagePublishText(
+  output: string | undefined,
+  input = "",
+): ArtifactPublishOutput | null {
+  for (const match of output?.matchAll(ARTIFACT_TEXT_URL) ?? []) {
+    const url = artifactUrlKey(match[0]);
+    if (url === null || !PAGE_HOST.test(new URL(url).hostname)) continue;
+    const title =
+      firstMatch(output?.match(PUBLISHED_TITLE) ?? null) ??
+      readArtifactPublishOutput(output)?.title ??
+      firstMatch(input.match(COMMAND_TITLE));
+    return title === undefined ? { url } : { url, title };
+  }
+  return null;
+}
+
+/**
+ * Reads the URLs that the thread's own items name: Artifact tool calls, Grippy Page publishes
+ * (MCP tool or `tip` command), and agent text.
+ */
 export function collectThreadArtifacts(
   items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
 ): CollectedThreadArtifacts {
@@ -113,6 +153,24 @@ export function collectThreadArtifacts(
     removedAt.delete(url);
   };
 
+  /** `target` is what a later publish replaces: the file path, or the page id. */
+  const addCandidate = (
+    row: OrchestrationV2ProjectedTurnItem,
+    item: OrchestrationV2ProjectedTurnItem["item"],
+    position: number,
+    target: string | null,
+  ) => {
+    const key = fetchCandidateKey(row.sourceThreadId, row.sourceItemId);
+    candidates.delete(target ?? key);
+    candidates.set(target ?? key, {
+      key,
+      threadId: row.sourceThreadId,
+      itemId: row.sourceItemId,
+      revision: turnItemDetailRevision(item),
+      position,
+    });
+  };
+
   const sorted = items.toSorted((left, right) => left.position - right.position);
   for (const row of sorted) {
     const { item, position } = row;
@@ -122,7 +180,38 @@ export function collectThreadArtifacts(
         mention(match[0], position, TEXT_MENTION);
       continue;
     }
+    if (item.type === "command_execution") {
+      if (!PAGE_PUBLISH_COMMAND.test(item.input) || item.status !== "completed") continue;
+      const output = readPagePublishText(item.output, item.input);
+      if (output !== null) mention(output.url, position, { title: output.title });
+      else if (turnItemNeedsDetailFetch(item)) addCandidate(row, item, position, null);
+      continue;
+    }
     if (item.type !== "dynamic_tool" || item.toolName === null) continue;
+    if (PAGE_DELETE_TOOL.test(item.toolName)) {
+      const pageId = nonEmptyString(isRecord(item.input) ? item.input.pageId : undefined);
+      if (pageId === undefined || item.status !== "completed") continue;
+      for (const ref of refs.values()) {
+        if (ref.id !== pageId) continue;
+        refs.delete(ref.url);
+        removedAt.set(ref.url, position);
+      }
+      continue;
+    }
+    if (PAGE_PUBLISH_TOOL.test(item.toolName)) {
+      if (item.status !== "completed") continue;
+      const input = isRecord(item.input) ? item.input : {};
+      const output = readArtifactPublishOutput(item.output);
+      if (output !== null) {
+        mention(output.url, position, {
+          title: output.title ?? nonEmptyString(input.title),
+          description: nonEmptyString(input.description),
+        });
+      } else if (turnItemNeedsDetailFetch(item)) {
+        addCandidate(row, item, position, nonEmptyString(input.pageId) ?? null);
+      }
+      continue;
+    }
     if (!ARTIFACT_TOOLS.has(item.toolName)) continue;
     const input = isRecord(item.input) ? item.input : {};
     const action = nonEmptyString(input.action);
@@ -149,16 +238,7 @@ export function collectThreadArtifacts(
       url === undefined &&
       input.asset !== true;
     if (isFirstPublish && item.status === "completed" && turnItemNeedsDetailFetch(item)) {
-      const key = fetchCandidateKey(row.sourceThreadId, row.sourceItemId);
-      const file = nonEmptyString(input.file_path) ?? key;
-      candidates.delete(file);
-      candidates.set(file, {
-        key,
-        threadId: row.sourceThreadId,
-        itemId: row.sourceItemId,
-        revision: turnItemDetailRevision(item),
-        position,
-      });
+      addCandidate(row, item, position, nonEmptyString(input.file_path) ?? null);
     }
   }
 

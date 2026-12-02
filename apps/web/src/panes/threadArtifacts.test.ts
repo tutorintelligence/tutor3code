@@ -12,6 +12,7 @@ import {
   collectThreadArtifacts,
   mergeArtifactTitles,
   readArtifactPublishOutput,
+  readPagePublishText,
   type ArtifactPublishOutput,
 } from "./threadArtifacts";
 
@@ -21,6 +22,8 @@ const UUID = "0b9c6f4e-2d7a-4c1e-9f3b-8a5d2e1c7b60";
 const URL_A = `https://claude.ai/artifact/${ID_A}`;
 const URL_B = `https://claude.ai/artifact/${ID_B}`;
 const URL_CODE = `https://claude.ai/code/artifact/${UUID}`;
+const PAGE = "https://console.tutorintelligence.com/pages/kao3bz4nvl";
+const PAGE_BETA = "https://beta.console.tutorintelligence.com/pages/hdyylwcdtv";
 
 const BASE = {
   threadId: ThreadId.make("thread"),
@@ -180,6 +183,69 @@ describe("collectThreadArtifacts", () => {
       threadId: "thread",
       itemId: "item-23",
       revision: "2026-11-01T00:00:00.000Z",
+    });
+  });
+});
+
+describe("Grippy Pages", () => {
+  it("reads page URLs in agent text, and skips other hosts and paths", () => {
+    expect(
+      urlsOf([
+        text(1, `Here is the page <${PAGE_BETA}|beta.console…> and ${PAGE}?x=1.`),
+        text(2, "Not ours: https://docs.github.com/en/pages/quickstart"),
+        text(3, "Not a page: https://console.tutorintelligence.com/robots/abc123"),
+      ]),
+    ).toEqual([PAGE_BETA, PAGE]);
+  });
+
+  it("reads publishes from the MCP tool and the tip command, with their titles", () => {
+    const rows = mergeArtifactTitles(
+      collectThreadArtifacts([
+        tool(
+          1,
+          "mcp__grippy__pagesPublish",
+          { title: "Pick rate", html: "<html></html>" },
+          { output: [{ type: "text", text: JSON.stringify({ ok: true, url: PAGE }) }] },
+        ),
+        other(2, {
+          type: "command_execution",
+          input: `tip pages publish page.html --title "Nov report"`,
+          output: `Published 'Nov report' v1 (page hdyylwcdtv)\n${PAGE_BETA}\n`,
+        }),
+        other(3, { type: "command_execution", input: "tip pages list", output: PAGE }),
+        tool(4, "mcp__grippy__pagesList", {}, { output: { pages: [{ url: PAGE }] } }),
+      ]),
+      new Map(),
+      [],
+    );
+    expect(rows.map(({ url, title }) => [url, title])).toEqual([
+      [PAGE_BETA, "Nov report"],
+      [PAGE, "Pick rate"],
+    ]);
+  });
+
+  it("drops a page that pagesDelete removed", () => {
+    expect(
+      urlsOf([
+        text(1, `${PAGE} ${PAGE_BETA}`),
+        tool(2, "mcp__grippy__pagesDelete", { pageId: "kao3bz4nvl" }),
+      ]),
+    ).toEqual([PAGE_BETA]);
+  });
+
+  it("asks for the full output of a publish whose output the wire left out", () => {
+    const candidates = collectThreadArtifacts([
+      other(1, {
+        type: "command_execution",
+        input: "tip pages publish a.html --title A",
+        outputOmitted: true,
+      }),
+      tool(2, "mcp__grippy__pagesPublish", { title: "B" }, { outputOmitted: true }),
+    ]).fetchCandidates;
+    expect(candidates.map((candidate) => candidate.itemId)).toEqual(["item-2", "item-1"]);
+    expect(readPagePublishText(`${PAGE}\n`, "tip pages publish a.html --title A")).toEqual({
+      url: PAGE,
+      title: "A",
     });
   });
 });

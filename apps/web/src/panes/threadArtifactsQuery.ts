@@ -5,6 +5,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { orchestrationEnvironment } from "../state/orchestration";
 import {
   readArtifactPublishOutput,
+  readPagePublishText,
   type ArtifactFetchCandidate,
   type ArtifactPublishOutput,
 } from "./threadArtifacts";
@@ -38,8 +39,12 @@ const publishOutputsAtom = Atom.family((key: string) => {
         }),
       );
       const item = AsyncResult.getOrElse(result, () => null)?.item;
-      if (item?.type !== "dynamic_tool") continue;
-      const output = readArtifactPublishOutput(item.output);
+      const output =
+        item?.type === "dynamic_tool"
+          ? readArtifactPublishOutput(item.output)
+          : item?.type === "command_execution"
+            ? readPagePublishText(item.output, item.input)
+            : null;
       if (output !== null) outputs.set(candidate.key, output);
     }
     return outputs.size === 0 ? EMPTY_OUTPUTS : outputs;
