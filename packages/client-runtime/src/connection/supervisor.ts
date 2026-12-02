@@ -151,6 +151,8 @@ type EstablishmentEvent =
 
 export interface EnvironmentSupervisorOptions {
   readonly initiallyDesired?: boolean;
+  /** Optional proactive make-before-break WebSocket rollover interval in milliseconds. */
+  readonly wsRolloverMs?: number;
   readonly learnRoutes?: (input: {
     readonly activeRoute: ConnectionRoute;
     readonly reported: ReadonlyArray<ReportedEndpoint>;
@@ -961,6 +963,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     const switchingTo = yield* Ref.get(preferredRouteId);
     yield* SubscriptionRef.set(prepared, Option.none());
     const synchronizedRoutes = yield* Ref.make(0);
+    const attemptScope = yield* Scope.Scope;
+    let activeLeaseScope: Scope.Closeable = yield* Scope.fork(attemptScope);
     const establishment = yield* Effect.raceAllFirst([
       Effect.exit(
         establishTracedConnection(
@@ -969,7 +973,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           lastFailure,
           pendingRetry,
           synchronizedRoutes,
-        ),
+        ).pipe(Scope.provide(activeLeaseScope)),
       ).pipe(
         Effect.map((exit): EstablishmentEvent => ({
           _tag: "Completed",
@@ -1095,20 +1099,119 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       refusedRouteIds,
     });
 
-    const connectedExit = yield* Effect.raceFirst(
-      connectedLease.session.closed.pipe(
-        Effect.mapError((error): TracedAttemptFailure => ({
-          error,
-          attemptSpan: active.attemptSpan,
-        })),
-      ),
-      monitorConnectedLease(connectedLease).pipe(
-        Effect.mapError((error): TracedAttemptFailure => ({
-          error,
-          attemptSpan: active.attemptSpan,
-        })),
-      ),
-    ).pipe(Effect.exit);
+    const rolloverIntervalMs =
+      options?.wsRolloverMs !== undefined &&
+      Number.isFinite(options.wsRolloverMs) &&
+      options.wsRolloverMs > 0
+        ? options.wsRolloverMs
+        : undefined;
+    let currentLease = connectedLease;
+    let nextRolloverDelayMs = rolloverIntervalMs;
+    let connectedExit: Exit.Exit<boolean, TracedAttemptFailure>;
+    for (;;) {
+      const cycleExit = yield* Effect.raceAllFirst([
+        currentLease.session.closed.pipe(
+          Effect.mapError((error): TracedAttemptFailure => ({
+            error,
+            attemptSpan: active.attemptSpan,
+          })),
+        ),
+        monitorConnectedLease(currentLease).pipe(
+          Effect.mapError((error): TracedAttemptFailure => ({
+            error,
+            attemptSpan: active.attemptSpan,
+          })),
+        ),
+        nextRolloverDelayMs !== undefined
+          ? Effect.sleep(Duration.millis(nextRolloverDelayMs)).pipe(Effect.as("rollover" as const))
+          : Effect.never,
+      ]).pipe(Effect.exit);
+
+      if (Exit.isFailure(cycleExit)) {
+        connectedExit = Exit.failCause(cycleExit.cause);
+        break;
+      }
+      if (cycleExit.value !== "rollover") {
+        connectedExit = Exit.succeed(cycleExit.value);
+        break;
+      }
+
+      // Proactive make-before-break rollover: open a replacement session while keeping
+      // the existing lease live and `phase: "connected"`, then swap atomically.
+      const nextScope = yield* Scope.fork(attemptScope);
+      const rolloverResult = yield* Effect.raceFirst(
+        driver
+          .connect(yield* attemptEntry, () => Effect.void)
+          .pipe(
+            Scope.provide(nextScope),
+            Effect.timeoutOption(establishmentTimeout),
+            Effect.exit,
+            Effect.map((exit) => ({ _tag: "Rollover" as const, exit })),
+          ),
+        currentLease.session.closed.pipe(
+          Effect.mapError((error): TracedAttemptFailure => ({
+            error,
+            attemptSpan: active.attemptSpan,
+          })),
+        ),
+      ).pipe(Effect.exit);
+
+      if (Exit.isFailure(rolloverResult)) {
+        yield* Scope.close(nextScope, Exit.void);
+        connectedExit = Exit.failCause(rolloverResult.cause);
+        break;
+      }
+
+      const rolloverIntent = yield* Ref.get(intent);
+      if (
+        !rolloverIntent.desired ||
+        Exit.isFailure(rolloverResult.value.exit) ||
+        Option.isNone(rolloverResult.value.exit.value)
+      ) {
+        yield* Scope.close(nextScope, Exit.void);
+        if (!rolloverIntent.desired) {
+          connectedExit = Exit.succeed(false);
+          break;
+        }
+        nextRolloverDelayMs = Math.min(15_000, rolloverIntervalMs!);
+        continue;
+      }
+
+      const replacementLease = rolloverResult.value.exit.value.value;
+      const latestRoutes = yield* currentRoutes;
+      const replacementRouteId = connectionRouteId(replacementLease.prepared.target);
+      generation += 1;
+      const replacementConnectedLease: ConnectedLease = {
+        ...replacementLease,
+        activeRoute: latestRoutes.find(
+          (route) => connectionRouteId(route.target) === replacementRouteId,
+        ),
+        generation,
+      };
+      yield* SubscriptionRef.set(prepared, Option.some(replacementConnectedLease.prepared));
+      yield* SubscriptionRef.set(session, Option.some(replacementConnectedLease.session));
+      yield* setState({
+        desired: true,
+        network: rolloverIntent.network,
+        phase: "connected",
+        stage: null,
+        attempt,
+        generation,
+        lastFailure: null,
+        retryAt: null,
+        refusedRouteIds,
+      });
+      const previousScope = activeLeaseScope;
+      activeLeaseScope = nextScope;
+      currentLease = replacementConnectedLease;
+      nextRolloverDelayMs = rolloverIntervalMs;
+      // Grace period lets in-flight RPCs on the previous socket finish cleanly.
+      yield* Effect.sleep("1 second").pipe(
+        Effect.ensuring(Scope.close(previousScope, Exit.void)),
+        Effect.ignore,
+        Effect.forkIn(attemptScope),
+      );
+    }
     const connectedForMs = (yield* Clock.currentTimeMillis) - connectedAt;
     if (Exit.isSuccess(connectedExit)) {
       return {

@@ -1,6 +1,8 @@
+import { joinEndpointPath } from "@t3tools/client-runtime/environment";
 import { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopEnvironmentBootstrap } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+import { readHostRuntimeConfig } from "../../hostConfig";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
@@ -184,8 +186,11 @@ function resolveHttpRequestBaseUrl(primaryTarget: PrimaryEnvironmentTarget): str
 }
 
 function resolveConfiguredPrimaryTarget(): PrimaryEnvironmentTarget | null {
-  const configuredHttpBaseUrl = import.meta.env.VITE_HTTP_URL?.trim() || undefined;
-  const configuredWsBaseUrl = import.meta.env.VITE_WS_URL?.trim() || undefined;
+  const hostConfig = readHostRuntimeConfig();
+  const configuredHttpBaseUrl =
+    hostConfig?.httpBaseUrl || import.meta.env.VITE_HTTP_URL?.trim() || undefined;
+  const configuredWsBaseUrl =
+    hostConfig?.wsBaseUrl || import.meta.env.VITE_WS_URL?.trim() || undefined;
 
   if (!configuredHttpBaseUrl && !configuredWsBaseUrl) {
     return null;
@@ -279,12 +284,12 @@ export function resolvePrimaryEnvironmentHttpUrl(
     throw new PrimaryEnvironmentDisabledError();
   }
 
-  const url = parseTargetUrl({
+  const baseUrl = parseTargetUrl({
     rawValue: resolveHttpRequestBaseUrl(primaryTarget),
     source: primaryTarget.source,
     urlKind: "http-base-url",
   });
-  url.pathname = pathname;
+  const url = new URL(joinEndpointPath(baseUrl.toString(), pathname));
   if (searchParams) {
     url.search = new URLSearchParams(searchParams).toString();
   }

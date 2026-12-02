@@ -4,8 +4,8 @@ This fork is the stock T3 Code app plus top-level tabs. Each tab holds a grid of
 
 - Branch: `main` of the fork, based on the upstream stable tag `v0.1.13`. The base was `v0.1.11` before the rebase of 2026-11-30, and `v0.1.10` before the rebase of 2026-11-23. Until that day the branch was `panes`, and older notes below use that name. The upstream main is not kept on the fork: use `origin/main`.
 - Remotes: `origin` is upstream `pingdotgg/t3code`. Never push there. `fork` is `github.com/tutorintelligence/tutor3code`.
-- Never push a tag. A pushed tag starts the upstream release workflow.
-- Keep GitHub Actions off on the fork.
+- Never push a `v*` tag. A pushed `v*` tag targets the upstream release workflow.
+- Keep upstream GitHub Actions workflows disabled on the fork; only `.github/workflows/web-embed-release.yml` is enabled (to verify and publish the embeddable `t3-web-client.tar.gz` bundle under `web-embed-*` tags).
 
 ## Identity
 

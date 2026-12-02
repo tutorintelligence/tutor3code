@@ -96,6 +96,17 @@ const COMPOSER_EDITOR_MENTIONS = "apps/web/src/composer-editor-mentions.ts";
 const COMPOSER_RICH_TEXT_DOC = "apps/web/src/composer-rich-text-doc.ts";
 const WEB_FAKE_ENVIRONMENT = "apps/web/test/fakeEnvironment.ts";
 const WEB_VITE_CONFIG = "apps/web/vite.config.ts";
+const CLIENT_RUNTIME_ENDPOINT = "packages/client-runtime/src/environment/endpoint.ts";
+const CLIENT_RUNTIME_RPC_HTTP = "packages/client-runtime/src/rpc/http.ts";
+const CLIENT_RUNTIME_ASSETS = "packages/client-runtime/src/state/assets.ts";
+const CLIENT_RUNTIME_WEBHOOK = "packages/client-runtime/src/webhookAddress.ts";
+const CLIENT_RUNTIME_RESOLVER = "packages/client-runtime/src/connection/resolver.ts";
+const CLIENT_RUNTIME_REMOTE_AUTH = "packages/client-runtime/src/authorization/remote.ts";
+const CLIENT_RUNTIME_SUPERVISOR = "packages/client-runtime/src/connection/supervisor.ts";
+const CLIENT_RUNTIME_REGISTRY = "packages/client-runtime/src/connection/registry.ts";
+const CLIENT_RUNTIME_CONN_LAYER = "packages/client-runtime/src/connection/layer.ts";
+const WEB_PRIMARY_TARGET = "apps/web/src/environments/primary/target.ts";
+const WEB_CONNECTION_RUNTIME = "apps/web/src/connection/runtime.ts";
 
 export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
   // The pane host takes the place of the one thread view.
@@ -1564,6 +1575,178 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
       file: THREAD_PREVIEW_MINI_PLAYER,
       anchor: `  const viewId = miniPlayerDeviceViewId(threadRef, source);\n`,
       replacement: `  const viewId = miniPlayerDeviceViewId(threadRef, source, usePaneDeviceViewScope());\n`,
+    },
+  ],
+  // Optional host runtime config, path-prefixed reverse-proxy endpoints, hash routing, VITE_BASE_PATH,
+  // and proactive make-before-break WebSocket rollover (inert when unconfigured).
+  "r21-host-config": [
+    {
+      id: "r21-host-config-endpoint",
+      file: CLIENT_RUNTIME_ENDPOINT,
+      anchor: `export const environmentEndpointUrl = (httpBaseUrl: string, pathname: string): string => {\n  const url = new URL(httpBaseUrl);\n  url.pathname = pathname;\n  url.search = "";\n  url.hash = "";\n  return url.toString();\n};\n`,
+      replacement: `const trimTrailingSlash = (pathname: string): string =>\n  pathname.length > 1 ? pathname.replace(/\\/+$/, "") : pathname === "/" ? "" : pathname;\n\nexport const normalizeBasePathUrl = (baseUrl: string): string => {\n  const url = new URL(baseUrl);\n  const prefix = trimTrailingSlash(url.pathname);\n  url.pathname = prefix === "" ? "/" : prefix;\n  url.search = "";\n  url.hash = "";\n  return url.toString();\n};\n\nexport const joinEndpointPath = (baseUrl: string, relativeOrAbsolutePath: string): string => {\n  if (/^[a-zA-Z][a-zA-Z\\d+\\-.]*:/.test(relativeOrAbsolutePath)) {\n    return new URL(relativeOrAbsolutePath).toString();\n  }\n  const base = new URL(baseUrl);\n  const prefix = trimTrailingSlash(base.pathname);\n  const resolved = new URL(relativeOrAbsolutePath, \`\${base.origin}/\`);\n  base.pathname = \`\${prefix}\${resolved.pathname}\`;\n  base.search = resolved.search;\n  base.hash = resolved.hash;\n  return base.toString();\n};\n\nexport const resolveWebSocketEndpointUrl = (wsBaseUrl: string): URL => {\n  const url = new URL(wsBaseUrl);\n  const prefix = trimTrailingSlash(url.pathname);\n  if (prefix === "") {\n    url.pathname = "/ws";\n  } else if (!prefix.endsWith("/ws")) {\n    url.pathname = \`\${prefix}/ws\`;\n  } else {\n    url.pathname = prefix;\n  }\n  return url;\n};\n\nexport const environmentEndpointUrl = (httpBaseUrl: string, pathname: string): string => {\n  const url = new URL(joinEndpointPath(httpBaseUrl, pathname));\n  url.search = "";\n  url.hash = "";\n  return url.toString();\n};\n`,
+    },
+    {
+      id: "r21-host-config-rpc-http-1",
+      file: CLIENT_RUNTIME_RPC_HTTP,
+      anchor: `import * as HttpApiClient from "effect/http-api/HttpApiClient";\n`,
+      replacement: `import * as HttpApiClient from "effect/http-api/HttpApiClient";\nimport { normalizeBasePathUrl } from "../environment/endpoint.ts";\n`,
+    },
+    {
+      id: "r21-host-config-rpc-http-2",
+      file: CLIENT_RUNTIME_RPC_HTTP,
+      anchor: `const remoteApiBaseUrl = (httpBaseUrl: string): string => {\n  const url = new URL(httpBaseUrl);\n  url.pathname = "/";\n  url.search = "";\n  url.hash = "";\n  return url.toString();\n};\n`,
+      replacement: `const remoteApiBaseUrl = (httpBaseUrl: string): string => normalizeBasePathUrl(httpBaseUrl);\n`,
+    },
+    {
+      id: "r21-host-config-assets-1",
+      file: CLIENT_RUNTIME_ASSETS,
+      anchor: `import * as EnvironmentSupervisor from "../connection/supervisor.ts";\n`,
+      replacement: `import * as EnvironmentSupervisor from "../connection/supervisor.ts";\nimport { joinEndpointPath } from "../environment/endpoint.ts";\n`,
+    },
+    {
+      id: "r21-host-config-assets-2",
+      file: CLIENT_RUNTIME_ASSETS,
+      anchor: `export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {\n  try {\n    return new URL(relativeUrl, httpBaseUrl).toString();\n  } catch {\n    return null;\n  }\n}\n`,
+      replacement: `export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {\n  try {\n    return joinEndpointPath(httpBaseUrl, relativeUrl);\n  } catch {\n    return null;\n  }\n}\n`,
+    },
+    {
+      id: "r21-host-config-assets-3",
+      file: CLIENT_RUNTIME_ASSETS,
+      anchor: `    return { ...asset, relativeUrl: new URL(asset.relativeUrl, local.httpBaseUrl).href };\n`,
+      replacement: `    return { ...asset, relativeUrl: joinEndpointPath(local.httpBaseUrl, asset.relativeUrl) };\n`,
+    },
+    {
+      id: "r21-host-config-webhook-1",
+      file: CLIENT_RUNTIME_WEBHOOK,
+      anchor: `export interface WebhookAddress {\n`,
+      replacement: `import { joinEndpointPath } from "./environment/endpoint.ts";\n\nexport interface WebhookAddress {\n`,
+    },
+    {
+      id: "r21-host-config-webhook-2",
+      file: CLIENT_RUNTIME_WEBHOOK,
+      anchor: `  const url = new URL(endpoint.path, httpBaseUrl);\n`,
+      replacement: `  const url = new URL(joinEndpointPath(httpBaseUrl, endpoint.path));\n`,
+    },
+    {
+      id: "r21-host-config-resolver-1",
+      file: CLIENT_RUNTIME_RESOLVER,
+      anchor: `import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";\n`,
+      replacement: `import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";\nimport { resolveWebSocketEndpointUrl } from "../environment/endpoint.ts";\n`,
+    },
+    {
+      id: "r21-host-config-resolver-2",
+      file: CLIENT_RUNTIME_RESOLVER,
+      anchor: `  const url = new URL(target.wsBaseUrl);\n  if (url.pathname === "" || url.pathname === "/") {\n    url.pathname = "/ws";\n  }\n`,
+      replacement: `  const url = resolveWebSocketEndpointUrl(target.wsBaseUrl);\n`,
+    },
+    {
+      id: "r21-host-config-remote-auth-1",
+      file: CLIENT_RUNTIME_REMOTE_AUTH,
+      anchor: `import { environmentEndpointUrl } from "../environment/endpoint.ts";\n`,
+      replacement: `import {\n  environmentEndpointUrl,\n  resolveWebSocketEndpointUrl,\n} from "../environment/endpoint.ts";\n`,
+    },
+    {
+      id: "r21-host-config-remote-auth-2",
+      file: CLIENT_RUNTIME_REMOTE_AUTH,
+      anchor: `function rpcSocketUrl(wsBaseUrl: string): URL {\n  const url = new URL(wsBaseUrl);\n  if (url.pathname === "" || url.pathname === "/") {\n    url.pathname = "/ws";\n  }\n  return url;\n}\n`,
+      replacement: `function rpcSocketUrl(wsBaseUrl: string): URL {\n  return resolveWebSocketEndpointUrl(wsBaseUrl);\n}\n`,
+    },
+    {
+      id: "r21-host-config-supervisor-1",
+      file: CLIENT_RUNTIME_SUPERVISOR,
+      anchor: `export interface EnvironmentSupervisorOptions {\n  readonly initiallyDesired?: boolean;\n`,
+      replacement: `export interface EnvironmentSupervisorOptions {\n  readonly initiallyDesired?: boolean;\n  /** Optional proactive make-before-break WebSocket rollover interval in milliseconds. */\n  readonly wsRolloverMs?: number;\n`,
+    },
+    {
+      id: "r21-host-config-supervisor-2",
+      file: CLIENT_RUNTIME_SUPERVISOR,
+      anchor: `    const synchronizedRoutes = yield* Ref.make(0);\n    const establishment = yield* Effect.raceAllFirst([\n      Effect.exit(\n        establishTracedConnection(\n          attempt,\n          nextGeneration,\n          lastFailure,\n          pendingRetry,\n          synchronizedRoutes,\n        ),\n      ).pipe(\n`,
+      replacement: `    const synchronizedRoutes = yield* Ref.make(0);\n    const attemptScope = yield* Scope.Scope;\n    let activeLeaseScope: Scope.Closeable = yield* Scope.fork(attemptScope);\n    const establishment = yield* Effect.raceAllFirst([\n      Effect.exit(\n        establishTracedConnection(\n          attempt,\n          nextGeneration,\n          lastFailure,\n          pendingRetry,\n          synchronizedRoutes,\n        ).pipe(Scope.provide(activeLeaseScope)),\n      ).pipe(\n`,
+    },
+    {
+      id: "r21-host-config-supervisor-3",
+      file: CLIENT_RUNTIME_SUPERVISOR,
+      anchor: `    const connectedExit = yield* Effect.raceFirst(\n      connectedLease.session.closed.pipe(\n        Effect.mapError((error): TracedAttemptFailure => ({\n          error,\n          attemptSpan: active.attemptSpan,\n        })),\n      ),\n      monitorConnectedLease(connectedLease).pipe(\n        Effect.mapError((error): TracedAttemptFailure => ({\n          error,\n          attemptSpan: active.attemptSpan,\n        })),\n      ),\n    ).pipe(Effect.exit);\n`,
+      replacement: `    const rolloverIntervalMs =\n      options?.wsRolloverMs !== undefined &&\n      Number.isFinite(options.wsRolloverMs) &&\n      options.wsRolloverMs > 0\n        ? options.wsRolloverMs\n        : undefined;\n    let currentLease = connectedLease;\n    let nextRolloverDelayMs = rolloverIntervalMs;\n    let connectedExit: Exit.Exit<boolean, TracedAttemptFailure>;\n    for (;;) {\n      const cycleExit = yield* Effect.raceAllFirst([\n        currentLease.session.closed.pipe(\n          Effect.mapError((error): TracedAttemptFailure => ({\n            error,\n            attemptSpan: active.attemptSpan,\n          })),\n        ),\n        monitorConnectedLease(currentLease).pipe(\n          Effect.mapError((error): TracedAttemptFailure => ({\n            error,\n            attemptSpan: active.attemptSpan,\n          })),\n        ),\n        nextRolloverDelayMs !== undefined\n          ? Effect.sleep(Duration.millis(nextRolloverDelayMs)).pipe(Effect.as("rollover" as const))\n          : Effect.never,\n      ]).pipe(Effect.exit);\n\n      if (Exit.isFailure(cycleExit)) {\n        connectedExit = Exit.failCause(cycleExit.cause);\n        break;\n      }\n      if (cycleExit.value !== "rollover") {\n        connectedExit = Exit.succeed(cycleExit.value);\n        break;\n      }\n\n      // Proactive make-before-break rollover: open a replacement session while keeping\n      // the existing lease live and \`phase: "connected"\`, then swap atomically.\n      const nextScope = yield* Scope.fork(attemptScope);\n      const rolloverResult = yield* Effect.raceFirst(\n        driver\n          .connect(yield* attemptEntry, () => Effect.void)\n          .pipe(\n            Scope.provide(nextScope),\n            Effect.timeoutOption(establishmentTimeout),\n            Effect.exit,\n            Effect.map((exit) => ({ _tag: "Rollover" as const, exit })),\n          ),\n        currentLease.session.closed.pipe(\n          Effect.mapError((error): TracedAttemptFailure => ({\n            error,\n            attemptSpan: active.attemptSpan,\n          })),\n        ),\n      ).pipe(Effect.exit);\n\n      if (Exit.isFailure(rolloverResult)) {\n        yield* Scope.close(nextScope, Exit.void);\n        connectedExit = Exit.failCause(rolloverResult.cause);\n        break;\n      }\n\n      const rolloverIntent = yield* Ref.get(intent);\n      if (\n        !rolloverIntent.desired ||\n        Exit.isFailure(rolloverResult.value.exit) ||\n        Option.isNone(rolloverResult.value.exit.value)\n      ) {\n        yield* Scope.close(nextScope, Exit.void);\n        if (!rolloverIntent.desired) {\n          connectedExit = Exit.succeed(false);\n          break;\n        }\n        nextRolloverDelayMs = Math.min(15_000, rolloverIntervalMs!);\n        continue;\n      }\n\n      const replacementLease = rolloverResult.value.exit.value.value;\n      const latestRoutes = yield* currentRoutes;\n      const replacementRouteId = connectionRouteId(replacementLease.prepared.target);\n      generation += 1;\n      const replacementConnectedLease: ConnectedLease = {\n        ...replacementLease,\n        activeRoute: latestRoutes.find(\n          (route) => connectionRouteId(route.target) === replacementRouteId,\n        ),\n        generation,\n      };\n      yield* SubscriptionRef.set(prepared, Option.some(replacementConnectedLease.prepared));\n      yield* SubscriptionRef.set(session, Option.some(replacementConnectedLease.session));\n      yield* setState({\n        desired: true,\n        network: rolloverIntent.network,\n        phase: "connected",\n        stage: null,\n        attempt,\n        generation,\n        lastFailure: null,\n        retryAt: null,\n        refusedRouteIds,\n      });\n      const previousScope = activeLeaseScope;\n      activeLeaseScope = nextScope;\n      currentLease = replacementConnectedLease;\n      nextRolloverDelayMs = rolloverIntervalMs;\n      // Grace period lets in-flight RPCs on the previous socket finish cleanly.\n      yield* Effect.sleep("1 second").pipe(\n        Effect.ensuring(Scope.close(previousScope, Exit.void)),\n        Effect.ignore,\n        Effect.forkIn(attemptScope),\n      );\n    }\n`,
+    },
+    {
+      id: "r21-host-config-registry-1",
+      file: CLIENT_RUNTIME_REGISTRY,
+      anchor: `/** @public */\nexport const make = Effect.gen(function* () {\n`,
+      replacement: `export interface EnvironmentRegistryOptions {\n  readonly wsRolloverMs?: number;\n}\n\n/** @public */\nexport const makeWithOptions = Effect.fn("EnvironmentRegistry.make")(function* (\n  options: EnvironmentRegistryOptions = {},\n) {\n`,
+    },
+    {
+      id: "r21-host-config-registry-2",
+      file: CLIENT_RUNTIME_REGISTRY,
+      anchor: `            initiallyDesired: entry.enabled && entry.unsupportedReason === undefined,\n            learnRoutes: (input) => learnRoutes({ environmentId, ...input }),\n`,
+      replacement: `            initiallyDesired: entry.enabled && entry.unsupportedReason === undefined,\n            ...(options.wsRolloverMs !== undefined ? { wsRolloverMs: options.wsRolloverMs } : {}),\n            learnRoutes: (input) => learnRoutes({ environmentId, ...input }),\n`,
+    },
+    {
+      id: "r21-host-config-registry-3",
+      file: CLIENT_RUNTIME_REGISTRY,
+      anchor: `});\n\nexport const layer = Layer.effect(EnvironmentRegistry, make);\n`,
+      replacement: `});\n\n/** @public */\nexport const make = makeWithOptions();\n\nexport const layerWithOptions = (options: EnvironmentRegistryOptions = {}) =>\n  Layer.effect(EnvironmentRegistry, makeWithOptions(options));\n\nexport const layer = layerWithOptions();\n`,
+    },
+    {
+      id: "r21-host-config-conn-layer",
+      file: CLIENT_RUNTIME_CONN_LAYER,
+      anchor: `export function layerWithOptions(options: RpcSession.RpcSessionOptions) {\n  const layerDriver = ConnectionDriver.layer.pipe(\n    Layer.provide(Layer.mergeAll(ConnectionResolver.layer, RpcSession.layer(options))),\n  );\n  const layerRegistry = EnvironmentRegistry.layer.pipe(Layer.provide(layerDriver));\n`,
+      replacement: `export interface ConnectionLayerOptions extends RpcSession.RpcSessionOptions {\n  readonly wsRolloverMs?: number;\n}\n\nexport function layerWithOptions(options: ConnectionLayerOptions) {\n  const { wsRolloverMs, ...sessionOptions } = options;\n  const layerDriver = ConnectionDriver.layer.pipe(\n    Layer.provide(Layer.mergeAll(ConnectionResolver.layer, RpcSession.layer(sessionOptions))),\n  );\n  const layerRegistry = EnvironmentRegistry.layerWithOptions(\n    wsRolloverMs !== undefined ? { wsRolloverMs } : {},\n  ).pipe(Layer.provide(layerDriver));\n`,
+    },
+    {
+      id: "r21-host-config-target-1",
+      file: WEB_PRIMARY_TARGET,
+      anchor: `import { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopEnvironmentBootstrap } from "@t3tools/contracts";\nimport * as Schema from "effect/Schema";\n\nimport { isLocalEnvironmentDisabled } from "../../localEnvironment";\n`,
+      replacement: `import { joinEndpointPath } from "@t3tools/client-runtime/environment";\nimport { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopEnvironmentBootstrap } from "@t3tools/contracts";\nimport * as Schema from "effect/Schema";\n\nimport { readHostRuntimeConfig } from "../../hostConfig";\nimport { isLocalEnvironmentDisabled } from "../../localEnvironment";\n`,
+    },
+    {
+      id: "r21-host-config-target-2",
+      file: WEB_PRIMARY_TARGET,
+      anchor: `function resolveConfiguredPrimaryTarget(): PrimaryEnvironmentTarget | null {\n  const configuredHttpBaseUrl = import.meta.env.VITE_HTTP_URL?.trim() || undefined;\n  const configuredWsBaseUrl = import.meta.env.VITE_WS_URL?.trim() || undefined;\n`,
+      replacement: `function resolveConfiguredPrimaryTarget(): PrimaryEnvironmentTarget | null {\n  const hostConfig = readHostRuntimeConfig();\n  const configuredHttpBaseUrl =\n    hostConfig?.httpBaseUrl || import.meta.env.VITE_HTTP_URL?.trim() || undefined;\n  const configuredWsBaseUrl =\n    hostConfig?.wsBaseUrl || import.meta.env.VITE_WS_URL?.trim() || undefined;\n`,
+    },
+    {
+      id: "r21-host-config-target-3",
+      file: WEB_PRIMARY_TARGET,
+      anchor: `  const url = parseTargetUrl({\n    rawValue: resolveHttpRequestBaseUrl(primaryTarget),\n    source: primaryTarget.source,\n    urlKind: "http-base-url",\n  });\n  url.pathname = pathname;\n`,
+      replacement: `  const baseUrl = parseTargetUrl({\n    rawValue: resolveHttpRequestBaseUrl(primaryTarget),\n    source: primaryTarget.source,\n    urlKind: "http-base-url",\n  });\n  const url = new URL(joinEndpointPath(baseUrl.toString(), pathname));\n`,
+    },
+    {
+      id: "r21-host-config-app-init-1",
+      file: APP_INIT,
+      anchor: `import { isElectron } from "./env";\n`,
+      replacement: `import { isElectron } from "./env";\nimport { useHashHistoryForHost } from "./hostConfig";\n`,
+    },
+    {
+      id: "r21-host-config-app-init-2",
+      file: APP_INIT,
+      anchor: `  // Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.\n  const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());\n`,
+      replacement: `  // Electron loads the app from a file-backed shell, and embedded hosts can opt into hash routing.\n  const router = getRouter(\n    isElectron || useHashHistoryForHost() ? createHashHistory() : createBrowserHistory(),\n  );\n`,
+    },
+    {
+      id: "r21-host-config-runtime-1",
+      file: WEB_CONNECTION_RUNTIME,
+      anchor: `import { isGuestPage } from "../guestPage";\n`,
+      replacement: `import { isGuestPage } from "../guestPage";\nimport { readHostWsRolloverMs } from "../hostConfig";\n`,
+    },
+    {
+      id: "r21-host-config-runtime-2",
+      file: WEB_CONNECTION_RUNTIME,
+      anchor: `const layerProvidedClientConnection = layerSnapshotLoader.pipe(\n  Layer.provideMerge(\n    Connection.layerWithOptions({\n      environmentThemes: true,\n      usageLimitSources: true,\n      usageLimitsCommand: true,\n    }),\n  ),\n`,
+      replacement: `const configuredWsRolloverMs = readHostWsRolloverMs();\n\nconst layerProvidedClientConnection = layerSnapshotLoader.pipe(\n  Layer.provideMerge(\n    Connection.layerWithOptions({\n      environmentThemes: true,\n      usageLimitSources: true,\n      usageLimitsCommand: true,\n      ...(configuredWsRolloverMs !== undefined ? { wsRolloverMs: configuredWsRolloverMs } : {}),\n    }),\n  ),\n`,
+    },
+    {
+      id: "r21-host-config-vite-1",
+      file: WEB_VITE_CONFIG,
+      anchor: `const configuredHttpUrl = isSingleOriginDev ? undefined : process.env.VITE_HTTP_URL?.trim();\n`,
+      replacement: `const configuredHttpUrl = isSingleOriginDev ? undefined : process.env.VITE_HTTP_URL?.trim();\nconst configuredBasePath = process.env.VITE_BASE_PATH?.trim() || undefined;\n`,
+    },
+    {
+      id: "r21-host-config-vite-2",
+      file: WEB_VITE_CONFIG,
+      anchor: `  return {\n    run: {\n`,
+      replacement: `  return {\n    ...(configuredBasePath ? { base: configuredBasePath } : {}),\n    run: {\n`,
     },
   ],
 };
