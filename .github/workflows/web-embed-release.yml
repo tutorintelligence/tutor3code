@@ -114,11 +114,9 @@ jobs:
       - name: Run embeddable web and fork unit tests
         shell: bash
         run: |
-          vp test run \
-            apps/web/src/hostConfig.test.ts \
-            packages/client-runtime/src/environment/endpointPrefix.test.ts \
-            packages/client-runtime/src/connection/supervisorRollover.test.ts \
-            scripts/fork/apply-pane-hunks.test.ts
+          (cd apps/web && vp test run --project unit src/hostConfig.test.ts)
+          (cd packages/client-runtime && vp test run src/environment/endpointPrefix.test.ts src/connection/supervisorRollover.test.ts)
+          (cd scripts && vp test run --config ../vite.config.ts fork/apply-pane-hunks.test.ts)
 
       - name: Build embeddable web client bundle
         shell: bash
