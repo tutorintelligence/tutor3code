@@ -213,12 +213,15 @@ jobs:
 
           notes="$(printf 'Embeddable static web client bundle built from `%s` (base T3 Code `v%s`).\n\n- Built with `VITE_BASE_PATH=./` and `T3CODE_WEB_SOURCEMAP=0`\n- `t3-web-client.tar.gz` SHA-256: `%s`\n' "$GITHUB_SHA" "$BASE_VERSION" "$ARCHIVE_SHA256")"
 
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
               dist-web-embed/t3-web-client.tar.gz \
               dist-web-embed/SHA256SUMS \
               --clobber
-            gh release edit "$RELEASE_TAG" --notes "$notes"
+            gh release edit "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$notes"
           else
             extra_flags=()
             if [[ "$IS_PRERELEASE" == "true" ]]; then
@@ -227,6 +230,7 @@ jobs:
               extra_flags+=(--latest)
             fi
             gh release create "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
               dist-web-embed/t3-web-client.tar.gz \
               dist-web-embed/SHA256SUMS \
               --target "$GITHUB_SHA" \
