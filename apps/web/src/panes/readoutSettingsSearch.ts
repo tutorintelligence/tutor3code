@@ -180,4 +180,10 @@ export const READOUT_SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
     searchTerms: ["short narrow split pane header composer one line gutters terminal drawer"],
   },
+  {
+    id: "sidebar-usage",
+    title: "Show live usage meter in the sidebar header",
+    to: "/settings/appearance",
+    searchTerms: ["ai usage quota pace bar elapsed tick sidebar header dropdown popover accounts"],
+  },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;

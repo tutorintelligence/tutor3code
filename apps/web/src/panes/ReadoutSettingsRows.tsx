@@ -59,6 +59,11 @@ export function ReadoutSettingsRows() {
         description="Show the quota of each Claude and Antigravity account in the model picker, and on the Usage limits page say why an account shows no limits."
       />
       <ReadoutSwitchRow
+        settingKey="showSidebarUsage"
+        searchId="sidebar-usage"
+        description="Show a compact live usage pace meter next to the top-left brand mark, with a dropdown detailing each connected account's reset windows. Hides automatically when no connected environment reports usage limits."
+      />
+      <ReadoutSwitchRow
         settingKey="newThreadsUseMostQuota"
         searchId="new-threads-most-quota"
         description="A new thread starts on the Claude account that has the most quota left for its model. You can still change the account in the thread."

@@ -107,6 +107,8 @@ const CLIENT_RUNTIME_REGISTRY = "packages/client-runtime/src/connection/registry
 const CLIENT_RUNTIME_CONN_LAYER = "packages/client-runtime/src/connection/layer.ts";
 const WEB_PRIMARY_TARGET = "apps/web/src/environments/primary/target.ts";
 const WEB_CONNECTION_RUNTIME = "apps/web/src/connection/runtime.ts";
+const WEB_INDEX_HTML = "apps/web/index.html";
+const WEB_MANIFEST = "apps/web/public/manifest.webmanifest";
 
 export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
   // The pane host takes the place of the one thread view.
@@ -1747,6 +1749,46 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
       file: WEB_VITE_CONFIG,
       anchor: `  return {\n    run: {\n`,
       replacement: `  return {\n    ...(configuredBasePath ? { base: configuredBasePath } : {}),\n    run: {\n`,
+    },
+  ],
+  // Standardized Tutor³ exponent mark in the top-left sidebar corner + loading splash, and
+  // the live 1-6 account usage pace meter + popover in the freed sidebar header space.
+  "r22-sidebar-usage-and-brand": [
+    {
+      id: "r22-sidebar-chrome-1",
+      file: SIDEBAR_CHROME,
+      anchor: `import { T3Wordmark } from "../T3Wordmark";\n`,
+      replacement: `import { SidebarUsageHeader } from "../../panes/SidebarUsageMeter";\nimport { Tutor3Mark } from "../../panes/Tutor3Mark";\n`,
+    },
+    {
+      id: "r22-sidebar-chrome-2",
+      file: SIDEBAR_CHROME,
+      anchor: `      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">\n`,
+      replacement: `      <div className="relative z-10 flex h-8 min-w-0 shrink-0 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">\n`,
+    },
+    {
+      id: "r22-sidebar-chrome-3",
+      file: SIDEBAR_CHROME,
+      anchor: `        {pillLabel ? (\n          <div className="ml-1 flex h-7 items-center">\n            <Badge data-environment-identification="pill" size="sm" variant="secondary">\n              {pillLabel}\n            </Badge>\n          </div>\n        ) : null}\n      </div>\n    </div>\n  );\n});\n`,
+      replacement: `        {pillLabel ? (\n          <div className="ml-1 flex h-7 items-center">\n            <Badge data-environment-identification="pill" size="sm" variant="secondary">\n              {pillLabel}\n            </Badge>\n          </div>\n        ) : null}\n      </div>\n      <SidebarUsageHeader onBackdrop={backdropVariant !== null} />\n    </div>\n  );\n});\n`,
+    },
+    {
+      id: "r22-sidebar-chrome-4",
+      file: SIDEBAR_CHROME,
+      anchor: `function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {\n  return (\n    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">\n      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />\n      <span\n        className={cn(\n          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",\n          onBackdrop ? "text-white/70" : "text-muted-foreground",\n        )}\n      >\n        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}\n        {"Code"}\n      </span>\n    </span>\n  );\n}\n`,
+      replacement: `function SidebarBrandMark({ onBackdrop: _onBackdrop }: { onBackdrop: boolean }) {\n  return (\n    <span className="inline-flex shrink-0 items-center">\n      <Tutor3Mark className="h-[21px] w-auto shrink-0" />\n    </span>\n  );\n}\n`,
+    },
+    {
+      id: "r22-index-html-1",
+      file: WEB_INDEX_HTML,
+      anchor: `    <title>T3 Code</title>\n  </head>\n  <body>\n    <div id="root">\n      <div id="boot-shell">\n        <div id="boot-shell-card" aria-label="T3 Code splash screen">\n          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />\n`,
+      replacement: `    <title>Tutor3</title>\n  </head>\n  <body>\n    <div id="root">\n      <div id="boot-shell">\n        <div id="boot-shell-card" aria-label="Tutor3 splash screen">\n          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="Tutor3" />\n`,
+    },
+    {
+      id: "r22-manifest-1",
+      file: WEB_MANIFEST,
+      anchor: `  "name": "T3 Code",\n  "short_name": "T3 Code",\n`,
+      replacement: `  "name": "Tutor3",\n  "short_name": "Tutor3",\n`,
     },
   ],
 };
