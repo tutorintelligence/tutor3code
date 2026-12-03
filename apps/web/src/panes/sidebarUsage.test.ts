@@ -8,7 +8,7 @@ import {
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildSidebarUsageSummary, formatUpdatedAgo } from "./sidebarUsage";
+import { buildSidebarUsageSummary, formatUpdatedAgo, resolveAccountLabels } from "./sidebarUsage";
 
 const NOW = Date.parse("2026-12-03T12:00:00.000Z");
 const ENV_A = "env-a" as EnvironmentId;
@@ -188,6 +188,63 @@ describe("buildSidebarUsageSummary", () => {
     expect(summary.accounts[0]?.primaryWindow.elapsedPercent).toBeNull();
     expect(summary.accounts[0]?.primaryWindow.pace).toBe("neutral");
     expect(summary.accounts[0]?.primaryWindow.resetsIn).toBeNull();
+    expect(summary.accounts[0]?.primaryWindow.resetsInPhrase).toBeNull();
+  });
+
+  it("nests a scoped window under the window it narrows and keeps unrelated labels whole", () => {
+    const presentations = makePresentations([
+      [
+        ENV_A,
+        "box-a",
+        [
+          makeProvider({
+            instanceId: "claudeTeam" as ServerProvider["instanceId"],
+            driver: "claudeAgent",
+            displayName: "Claude Team (alex@example.com, Acme Corp)",
+            auth: {
+              status: "authenticated",
+              email: "alex@example.com",
+              label: "Claude Team Subscription",
+            },
+            usageLimits: {
+              checkedAt: new Date(NOW).toISOString(),
+              windows: [
+                windowAt("seven_day_fable", "weekly", "Weekly · Fable", 5, 10_080, 0.5),
+                windowAt("seven_day", "weekly", "Weekly", 9, 10_080, 0.5),
+                windowAt("five_hour", "session", "5-hour", 2, 300, 0.2),
+              ],
+            },
+          }),
+          makeProvider({
+            instanceId: "antigravity" as ServerProvider["instanceId"],
+            driver: "antigravity",
+            displayName: "Antigravity Ultra",
+            auth: { status: "authenticated", email: "alex@example.com", label: "Ultra" },
+            usageLimits: {
+              checkedAt: new Date(NOW).toISOString(),
+              windows: [
+                windowAt("gemini-5h", "session", "Gemini · 5-hour", 44, 300, 0.8),
+                windowAt("gemini-weekly", "weekly", "Gemini · Weekly", 26, 10_080, 0.5),
+              ],
+            },
+          }),
+        ],
+      ],
+    ]);
+
+    const [claude, agy] = buildSidebarUsageSummary(presentations, NOW).accounts;
+    expect(claude?.windows.map((window) => [window.label, window.parentId])).toEqual([
+      ["Session", null],
+      ["Weekly", null],
+      ["Fable", "seven_day"],
+    ]);
+    // The compact countdown for the column, the phrase for tooltips and screen readers.
+    expect(claude?.windows[1]?.resetsIn).toBe("3d 12h");
+    expect(claude?.windows[1]?.resetsInPhrase).toBe("resets in 3d 12h");
+    expect(agy?.windows.map((window) => [window.label, window.parentId])).toEqual([
+      ["Gemini · 5-hour", null],
+      ["Gemini · Weekly", null],
+    ]);
   });
 
   it("renders all 6 simultaneous accounts directly in the header without overflow", () => {
@@ -259,7 +316,7 @@ describe("buildSidebarUsageSummary", () => {
     expect(summary.accounts).toHaveLength(7);
     expect(summary.headerAccounts).toHaveLength(5);
     expect(summary.overflowCount).toBe(2);
-    const headerNames = summary.headerAccounts.map((a) => a.displayName);
+    const headerNames = summary.headerAccounts.map((a) => `${a.providerLabel} ${a.accountLabel}`);
     expect(headerNames).toContain("Claude C");
     expect(headerNames).toContain("Antigravity A");
     expect(headerNames).not.toContain("Codex A");
@@ -285,6 +342,68 @@ describe("buildSidebarUsageSummary", () => {
     const summary = buildSidebarUsageSummary(presentations, NOW);
     expect(summary.accounts).toHaveLength(1);
     expect(summary.accounts[0]?.primaryWindow.usedPercent).toBe(42);
+  });
+});
+
+describe("resolveAccountLabels", () => {
+  it("splits an instance name into a short label and the detail in its parentheses", () => {
+    expect(
+      resolveAccountLabels(
+        {
+          displayName: "Claude Max 20x (alex@example.com)",
+          email: "alex@example.com",
+          plan: "Claude Ultra Subscription",
+        },
+        "Claude",
+      ),
+    ).toEqual({ accountLabel: "Max 20x", detail: "alex@example.com" });
+    expect(
+      resolveAccountLabels(
+        {
+          displayName: "Claude Team (alex@example.com, Acme Corp)",
+          email: "alex@example.com",
+          plan: "Claude Team Subscription",
+        },
+        "Claude",
+      ),
+    ).toEqual({ accountLabel: "Team", detail: "alex@example.com · Acme Corp" });
+    expect(
+      resolveAccountLabels(
+        {
+          displayName: "Claude Ultra (alex.personal@example.com)",
+          email: "alex.personal@example.com",
+          plan: "Claude Ultra Subscription",
+        },
+        "Claude",
+      ),
+    ).toEqual({ accountLabel: "Ultra", detail: "alex.personal@example.com" });
+  });
+
+  it("falls back to the plan, without its boilerplate, when the name says only the provider", () => {
+    expect(
+      resolveAccountLabels(
+        { displayName: "Codex", email: "alex@example.com", plan: "ChatGPT Pro 500 Subscription" },
+        "Codex",
+      ),
+    ).toEqual({ accountLabel: "Pro 500", detail: "alex@example.com" });
+    expect(
+      resolveAccountLabels({ displayName: null, email: undefined, plan: "Claude" }, "Claude"),
+    ).toEqual({ accountLabel: null, detail: null });
+  });
+
+  it("keeps a custom name as the label and treats a name that is an address as detail", () => {
+    expect(
+      resolveAccountLabels(
+        { displayName: "Work", email: "alex@example.com", plan: "Max" },
+        "Claude",
+      ),
+    ).toEqual({ accountLabel: "Work", detail: "alex@example.com" });
+    expect(
+      resolveAccountLabels(
+        { displayName: "alex@example.com", email: "Alex@Example.com", plan: "Pro" },
+        "Claude",
+      ),
+    ).toEqual({ accountLabel: "Pro", detail: "Alex@Example.com" });
   });
 });
 

@@ -190,7 +190,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark({ onBackdrop: _onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span className="inline-flex shrink-0 items-center">
-      <Tutor3Mark className="h-[21px] w-auto shrink-0" />
+      <Tutor3Mark className="shrink-0" />
     </span>
   );
 }
