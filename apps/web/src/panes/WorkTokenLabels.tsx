@@ -77,6 +77,11 @@ export function RunningTurnTokens() {
   return useShowWorkTokens() && threadRef !== null ? <ThreadTokens threadRef={threadRef} /> : null;
 }
 
+/** The same label for a known thread, outside a timeline row. */
+export function ThreadWorkTokens({ threadRef }: { threadRef: ScopedThreadRef }) {
+  return useShowWorkTokens() ? <ThreadTokens threadRef={threadRef} /> : null;
+}
+
 function ThreadTokens({ threadRef }: { threadRef: ScopedThreadRef }) {
   // One string, so the label renders again only when one of its numbers changes.
   const key = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef), (thread) => {

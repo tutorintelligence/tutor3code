@@ -1859,6 +1859,46 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
 `,
     },
   ],
+  // "Working line at the bottom": a copy of the "Working for ..." line and its tokens at the end
+  // of the timeline while a turn runs.
+  "r24-bottom-working-line": [
+    {
+      id: "r24-bottom-working-line-1",
+      file: CHAT_VIEW,
+      anchor: `import { useAntigravitySkillChips } from "../panes/antigravitySkillChips";
+`,
+      replacement: `import { useAntigravitySkillChips } from "../panes/antigravitySkillChips";
+import { BottomWorkingLine } from "../panes/BottomWorkingLine";
+`,
+    },
+    {
+      id: "r24-bottom-working-line-2",
+      file: CHAT_VIEW,
+      anchor: `    pendingHandoff === null &&
+    !hasThreadNow &&
+`,
+      replacement: `    pendingHandoff === null &&
+    !(isWorking && activeWorkStartedAt !== null) &&
+    !hasThreadNow &&
+`,
+    },
+    {
+      id: "r24-bottom-working-line-3",
+      file: CHAT_VIEW,
+      anchor: `        {hasQueuedTurns ? queuedRunsControl : null}
+      </>
+    );
+`,
+      replacement: `        {hasQueuedTurns ? queuedRunsControl : null}
+        <BottomWorkingLine
+          threadRef={activeThreadRef}
+          startedAt={isWorking ? activeWorkStartedAt : null}
+        />
+      </>
+    );
+`,
+    },
+  ],
 };
 
 function countOccurrences(text: string, part: string): number {
