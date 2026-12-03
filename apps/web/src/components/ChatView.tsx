@@ -286,6 +286,7 @@ import {
   resolveProvidersForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { useAntigravitySkillChips } from "../panes/antigravitySkillChips";
+import { BottomWorkingLine } from "../panes/BottomWorkingLine";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
 import {
   type EnvironmentPresentation,
@@ -3423,6 +3424,7 @@ export default function ChatView(props: ChatViewProps) {
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const timelineFooter =
     pendingHandoff === null &&
+    !(isWorking && activeWorkStartedAt !== null) &&
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
@@ -3454,6 +3456,10 @@ export default function ChatView(props: ChatViewProps) {
           />
         ) : null}
         {hasQueuedTurns ? queuedRunsControl : null}
+        <BottomWorkingLine
+          threadRef={activeThreadRef}
+          startedAt={isWorking ? activeWorkStartedAt : null}
+        />
       </>
     );
 
