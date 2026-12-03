@@ -1791,6 +1791,74 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
       replacement: `  "name": "Tutor3",\n  "short_name": "Tutor3",\n`,
     },
   ],
+  // "PR stacks in thread details": the pull requests of a thread group by stack, and each open
+  // pull request and each stack gets a merge menu that sends /merge safe|auto <n> to the thread.
+  "r23-pr-stack-merge": [
+    {
+      id: "r23-pr-stack-merge-1",
+      file: THREAD_DETAILS_PR_ROWS,
+      anchor: `import { pipe } from "effect/Function";\nimport { ThreadDetailsMoreButton } from "./ThreadDetailsControl";\n`,
+      replacement: `import { pipe } from "effect/Function";\nimport { ThreadPrStackRows } from "../../panes/ThreadPrStackRows";\n`,
+    },
+    {
+      id: "r23-pr-stack-merge-2",
+      file: THREAD_DETAILS_PR_ROWS,
+      anchor: `  if (rest.length === 0) return currentRow;
+
+  return (
+    <>
+      {currentRow}
+      {expanded ? (
+        <div data-thread-details-pr-list className="flex flex-col">
+          {rest.map((link) => (
+            <ThreadDetailsPrLinkRow
+              key={threadPullRequestKeyOf(link)}
+              environmentId={row.environmentId}
+              link={link}
+              onOpen={(event) => onOpenLink(event, link.url)}
+              onActed={row.onActed}
+              onStopWatching={stopWatching(link)}
+              composerTarget={row.composerTarget}
+            />
+          ))}
+        </div>
+      ) : null}
+      <ThreadDetailsMoreButton
+        expanded={expanded}
+        remaining={rest.length}
+        onToggle={() => setExpanded(!expanded)}
+      />
+    </>
+  );
+}
+`,
+      replacement: `  return (
+    <ThreadPrStackRows
+      threadRef={threadRef}
+      links={links}
+      currentLink={currentLink}
+      currentNumber={row.number}
+      currentOpen={row.pr === null || row.pr.state === "open"}
+      currentRow={currentRow}
+      rest={rest}
+      expanded={expanded}
+      onToggle={() => setExpanded(!expanded)}
+      renderLink={(link) => (
+        <ThreadDetailsPrLinkRow
+          environmentId={row.environmentId}
+          link={link}
+          onOpen={(event) => onOpenLink(event, link.url)}
+          onActed={row.onActed}
+          onStopWatching={stopWatching(link)}
+          composerTarget={row.composerTarget}
+        />
+      )}
+    />
+  );
+}
+`,
+    },
+  ],
 };
 
 function countOccurrences(text: string, part: string): number {
