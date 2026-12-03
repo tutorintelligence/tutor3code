@@ -61,6 +61,8 @@ export interface ReadoutSettings {
   readonly adaptSmallPanes: boolean;
   /** In an Antigravity thread, a skill typed as "/name" shows as a skill chip. */
   readonly antigravitySkillChips: boolean;
+  /** The sidebar header shows a live usage pace meter and dropdown next to the brand mark. */
+  readonly showSidebarUsage: boolean;
 }
 
 export const READOUT_SETTING_KEYS = [
@@ -92,6 +94,7 @@ export const READOUT_SETTING_KEYS = [
   "fadeUnfocusedPanes",
   "adaptSmallPanes",
   "antigravitySkillChips",
+  "showSidebarUsage",
 ] as const satisfies ReadonlyArray<keyof ReadoutSettings>;
 
 export const DEFAULT_READOUT_SETTINGS: ReadoutSettings = {
@@ -123,6 +126,7 @@ export const DEFAULT_READOUT_SETTINGS: ReadoutSettings = {
   fadeUnfocusedPanes: true,
   adaptSmallPanes: true,
   antigravitySkillChips: true,
+  showSidebarUsage: true,
 };
 
 // A stock server knows none of these keys, so they stay in the fork's own browser storage.
@@ -164,6 +168,7 @@ export function sanitizeReadoutSettings(stored: unknown): ReadoutSettings {
     fadeUnfocusedPanes: read("fadeUnfocusedPanes"),
     adaptSmallPanes: read("adaptSmallPanes"),
     antigravitySkillChips: read("antigravitySkillChips"),
+    showSidebarUsage: read("showSidebarUsage"),
   };
 }
 

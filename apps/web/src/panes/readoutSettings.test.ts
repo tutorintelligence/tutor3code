@@ -42,6 +42,7 @@ describe("readoutSettings", () => {
       fadeUnfocusedPanes: true,
       adaptSmallPanes: true,
       antigravitySkillChips: true,
+      showSidebarUsage: true,
     });
     expect(Object.keys(DEFAULT_READOUT_SETTINGS)).toEqual([...READOUT_SETTING_KEYS]);
     expect(useReadoutSettingsStore.getState()).toMatchObject(DEFAULT_READOUT_SETTINGS);
@@ -85,6 +86,7 @@ describe("readoutSettings", () => {
       fadeUnfocusedPanes: true,
       adaptSmallPanes: true,
       antigravitySkillChips: true,
+      showSidebarUsage: true,
     });
     expect(createReadoutSettingsStore(storage).getState()).toMatchObject({
       showEnvironmentResources: false,
@@ -128,6 +130,7 @@ describe("readoutSettings", () => {
         fadeUnfocusedPanes: true,
         adaptSmallPanes: true,
         antigravitySkillChips: true,
+        showSidebarUsage: true,
       },
     ],
   ])("falls back to the default of each setting for %s", (_name, stored, expected) => {
@@ -155,6 +158,7 @@ describe("readoutSettings", () => {
       ["sound when a thread finishes", "finish-sound"],
       ["fade panes without focus", "fade-unfocused-panes"],
       ["compact layout in small panes", "adapt-small-panes"],
+      ["live usage meter", "sidebar-usage"],
     ] as const) {
       expect(searchSettings(query)[0]).toMatchObject({ id, to: "/settings/appearance" });
     }
