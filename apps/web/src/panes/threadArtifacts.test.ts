@@ -157,6 +157,23 @@ describe("collectThreadArtifacts", () => {
     ).toEqual([URL_B, URL_CODE]);
   });
 
+  it("takes the title of a first publish whose output came with the item", () => {
+    const items = [
+      tool(
+        1,
+        "Artifact",
+        { file_path: "/tmp/review.html" },
+        {
+          output: { url: URL_A, title: "Design Review" },
+        },
+      ),
+      text(2, `Review page: ${URL_A}`),
+    ];
+    expect(
+      mergeArtifactTitles(collectThreadArtifacts(items), new Map(), []).map((entry) => entry.title),
+    ).toEqual(["Design Review"]);
+  });
+
   it("asks for the full output of completed first publishes only, newest per file, ten newest", () => {
     const omitted = { outputOmitted: true } as const;
     const items = [

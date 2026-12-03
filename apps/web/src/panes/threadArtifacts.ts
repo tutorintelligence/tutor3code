@@ -237,7 +237,14 @@ export function collectThreadArtifacts(
       (action === undefined || action === "publish") &&
       url === undefined &&
       input.asset !== true;
-    if (isFirstPublish && item.status === "completed" && turnItemNeedsDetailFetch(item)) {
+    if (!isFirstPublish || item.status !== "completed") continue;
+    const output = readArtifactPublishOutput(item.output);
+    if (output !== null) {
+      mention(output.url, position, {
+        title: output.title,
+        description: nonEmptyString(input.description),
+      });
+    } else if (turnItemNeedsDetailFetch(item)) {
       addCandidate(row, item, position, nonEmptyString(input.file_path) ?? null);
     }
   }
