@@ -1,4 +1,4 @@
-import type { ServerProvider, ServerProviderSkill } from "@t3tools/contracts";
+import type { EnvironmentId, ServerProvider, ServerProviderSkill } from "@t3tools/contracts";
 import {
   isProviderSkillUserInvocable,
   resolveProviderSkillsForCwd,
@@ -8,6 +8,7 @@ import { composerMathRanges, type ComposerInlineToken } from "@t3tools/shared/co
 
 import { use, useEffect, useState, useSyncExternalStore } from "react";
 
+import { useProviderWorkspaceSnapshotRefresh } from "../components/chat/useProviderWorkspaceSnapshotRefresh";
 import { markdownMathRanges } from "../markdown/wordsHast";
 
 import { PaneCellContext } from "./paneContext";
@@ -142,12 +143,21 @@ export function useAntigravitySkillChips(
  * so the editor reconciles its chips each time that scope changes.
  */
 export function useAntigravityComposerSkillChips(
+  environmentId: EnvironmentId | null,
   skills: ReadonlyArray<ServerProviderSkill>,
   provider: ServerProvider | null | undefined,
   providers: ReadonlyArray<ServerProvider>,
   cwd: string | null | undefined,
 ): ReadonlyArray<ServerProviderSkill> {
   const enabled = useReadoutSettingsStore((settings) => settings.antigravitySkillChips);
+  // The project skills of `cwd` come from a Claude scan of it, which the app fetches only for
+  // the composer's own provider. Without it a project skill such as `/merge` stays text.
+  const claude = providers.find((other) => other.driver === "claudeAgent");
+  useProviderWorkspaceSnapshotRefresh({
+    environmentId,
+    gitCwd: enabled && provider?.driver === "antigravity" ? (cwd ?? null) : null,
+    instanceId: claude?.instanceId,
+  });
   const cell = use(PaneCellContext);
   const active = enabled && (cell === null || cell.focused);
   const slashSkills = active ? antigravitySlashSkills(provider, providers, cwd) : [];
