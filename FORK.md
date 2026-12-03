@@ -1841,6 +1841,7 @@ What the fork shows:
   1. Antigravity offers `name` for the thread's folder, as a slash command or as a skill.
   2. A provider of the same environment lists a skill `name` for that folder: Antigravity itself, else another provider. A Claude provider comes first, because it reads the same folders (`~/.claude/skills` and the project's `.claude/skills`).
 - A slash command alone is not enough: ACP does not tell a skill from a built-in command, so `/plan` and `/compact` stay text.
+- The app fetches the per-folder skill list of a provider only for the composer's own provider. So the Antigravity composer also keeps the Claude scan of the thread's folder current. Without it, a project skill such as `/merge` (in the project's `.claude/skills`) showed as a chip only after a Claude composer had opened that folder.
 - The chip has the label, the description and the "View instructions" button of the skill entry that matched, so usually the Claude skill.
 - In the input: the chip shows when the text is built from a prompt, as after a pick from the slash menu (which writes `/name `), a restored draft or a paste. As with the stock `$name` chip, a name typed letter by letter stays text until the editor rebuilds the text.
 - In the chat: `/name` at the start of the text or after whitespace, and before whitespace or the end, shows as the chip. This holds in user messages and in agent messages, as for the stock `$name` chip. A path such as `/home/x`, a URL and `a/task` are no hit.

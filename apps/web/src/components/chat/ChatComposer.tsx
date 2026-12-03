@@ -1059,6 +1059,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SKILLS;
   const composerChipSkills = useAntigravityComposerSkillChips(
+    environmentId,
     selectedProviderSkills,
     selectedProviderStatus,
     providerStatuses,

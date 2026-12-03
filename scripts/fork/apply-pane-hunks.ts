@@ -1460,7 +1460,7 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
       id: "r18-antigravity-skill-chips-2",
       file: CHAT_COMPOSER,
       anchor: `  const selectedProviderSlashCommands = selectedProviderStatus\n`,
-      replacement: `  const composerChipSkills = useAntigravityComposerSkillChips(\n    selectedProviderSkills,\n    selectedProviderStatus,\n    providerStatuses,\n    gitCwd,\n  );\n  const selectedProviderSlashCommands = selectedProviderStatus\n`,
+      replacement: `  const composerChipSkills = useAntigravityComposerSkillChips(\n    environmentId,\n    selectedProviderSkills,\n    selectedProviderStatus,\n    providerStatuses,\n    gitCwd,\n  );\n  const selectedProviderSlashCommands = selectedProviderStatus\n`,
     },
     {
       id: "r18-antigravity-skill-chips-3",
