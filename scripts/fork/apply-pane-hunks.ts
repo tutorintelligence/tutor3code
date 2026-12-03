@@ -51,6 +51,7 @@ const WEB_KEYBINDINGS_TEST = "apps/web/src/keybindings.test.ts";
 const DICTATION_SHORTCUT_TEST = "apps/web/src/speech/useDictationShortcut.browser.test.tsx";
 const RIGHT_PANEL_TABS_BROWSER_TEST = "apps/web/src/components/RightPanelTabs.browser.test.tsx";
 const CHAT_HEADER = "apps/web/src/components/chat/ChatHeader.tsx";
+const COMPOSER_SEND = "apps/web/src/components/chat/useComposerSend.ts";
 const THREAD_DETAILS_PR_ROWS = "apps/web/src/components/chat/ThreadDetailsPrRows.tsx";
 const THREAD_DETAILS_USAGE = "apps/web/src/components/chat/ThreadDetailsUsage.tsx";
 const CHAT_COMPOSER = "apps/web/src/components/chat/ChatComposer.tsx";
@@ -1896,6 +1897,35 @@ import { BottomWorkingLine } from "../panes/BottomWorkingLine";
         />
       </>
     );
+`,
+    },
+  ],
+  // "Antigravity question queue": in an Antigravity thread with a question open, a sent message
+  // queues behind the run, since agy rejects a steer then and a stock server stays wedged.
+  "r25-antigravity-question-queue": [
+    {
+      id: "r25-antigravity-question-queue-1",
+      file: COMPOSER_SEND,
+      anchor: `import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+`,
+      replacement: `import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { antigravityQuestionDispatchMode } from "../../panes/antigravityQuestionQueue";
+`,
+    },
+    {
+      id: "r25-antigravity-question-queue-2",
+      file: COMPOSER_SEND,
+      anchor: `      phase,
+      dispatchMode,
+      freshContext: freshArm !== undefined,
+`,
+      replacement: `      phase,
+      dispatchMode: antigravityQuestionDispatchMode(
+        dispatchMode,
+        ctxSelectedProvider,
+        activePendingUserInput !== null,
+      ),
+      freshContext: freshArm !== undefined,
 `,
     },
   ],
