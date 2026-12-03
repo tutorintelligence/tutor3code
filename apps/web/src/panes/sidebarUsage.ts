@@ -6,10 +6,11 @@ import {
 import {
   collectLimitAccounts,
   elapsedShare,
+  resetCountdown,
   type LimitAccount,
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
-import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
+import { formatDuration, formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 
 /** Maximum account slots rendered directly in the compact sidebar header meter. */
 export const SIDEBAR_USAGE_MAX_SLOTS = 6;
@@ -19,23 +20,30 @@ export type SidebarUsagePace = "ok" | "over" | "neutral";
 export interface SidebarUsageWindow {
   readonly id: string;
   readonly kind: ServerProviderUsageWindow["kind"];
+  /** "Weekly", or only the scope ("Fable") when `parentId` names the window it narrows. */
   readonly label: string;
+  /** The window this one is a narrower share of ("Weekly · Fable" under "Weekly"), or null. */
+  readonly parentId: string | null;
   /** Used share of the window, 0 to 100. Resets to 0 once `resetsAt` has passed. */
   readonly usedPercent: number;
   /** Elapsed share of the window, 0 to 100, or null when untimed or already reset. */
   readonly elapsedPercent: number | null;
   readonly pace: SidebarUsagePace;
-  /** Human countdown such as "resets in 1d 17h", or null when unavailable or already reset. */
+  /** Time left until the reset, "1d 17h", or null when unavailable or already reset. */
   readonly resetsIn: string | null;
+  /** The countdown as a phrase, "resets in 1d 17h", for tooltips and screen readers. */
+  readonly resetsInPhrase: string | null;
 }
 
 export interface SidebarUsageAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
+  /** The provider's own name: "Claude". */
   readonly providerLabel: string;
+  /** What tells this account from the provider's others: "Max 20x", "Team", or null. */
   readonly accountLabel: string | null;
-  readonly displayName: string;
-  readonly plan: string | undefined;
+  /** Who it belongs to: "alex@example.com · Acme Corp", or null. */
+  readonly detail: string | null;
   readonly accentColor: string | undefined;
   readonly checkedAtMs: number;
   readonly primaryWindow: SidebarUsageWindow;
@@ -155,11 +163,44 @@ function toSidebarWindow(
     id: window.id,
     kind: window.kind,
     label: normalizeWindowLabel(driver, window),
+    parentId: null,
     usedPercent,
     elapsedPercent,
     pace,
-    resetsIn: reset ? null : formatResetsIn(window, now),
+    resetsIn: reset ? null : formatTimeLeft(window, now),
+    resetsInPhrase: reset ? null : formatResetsIn(window, now),
   };
+}
+
+function formatTimeLeft(window: ServerProviderUsageWindow, now: number): string | null {
+  const countdown = resetCountdown(window, now);
+  if (countdown === null) return null;
+  return countdown.kind === "in" ? formatDuration(countdown.ms) : "now";
+}
+
+const SCOPE_SEPARATOR = " · ";
+
+/**
+ * Nests a window under the one before it whose label it extends: "Weekly · Fable" after "Weekly"
+ * becomes "Fable" with that window as its parent, so the popover can show it as a share of it.
+ */
+function nestScopedWindows(
+  windows: ReadonlyArray<SidebarUsageWindow>,
+): ReadonlyArray<SidebarUsageWindow> {
+  let parent: SidebarUsageWindow | null = null;
+  return windows.map((window) => {
+    const prefix = parent ? `${parent.label}${SCOPE_SEPARATOR}` : null;
+    if (
+      parent &&
+      prefix &&
+      window.label.startsWith(prefix) &&
+      window.label.length > prefix.length
+    ) {
+      return { ...window, label: window.label.slice(prefix.length), parentId: parent.id };
+    }
+    parent = window;
+    return window;
+  });
 }
 
 /**
@@ -193,19 +234,57 @@ function compareWindowUrgency(left: SidebarUsageWindow, right: SidebarUsageWindo
   return leftWeekly - rightWeekly;
 }
 
-function resolveAccountSubtitle(account: LimitAccount, providerLabel: string): string | null {
-  const name = account.displayName?.trim();
-  if (name && name.toLowerCase() !== providerLabel.toLowerCase()) {
-    // Strip redundant leading provider name such as "Claude Team" -> "Team" when clear.
-    const prefix = `${providerLabel.toLowerCase()} `;
-    if (name.toLowerCase().startsWith(prefix) && name.length > prefix.length) {
-      return name.slice(prefix.length).trim();
-    }
-    return name;
+function stripLeadingWord(text: string, word: string): string {
+  return text.toLowerCase().startsWith(`${word.toLowerCase()} `)
+    ? text.slice(word.length + 1).trim()
+    : text;
+}
+
+/** "Claude Ultra Subscription" -> "Ultra", "ChatGPT Pro 500 Subscription" -> "Pro 500". */
+function shortPlanName(plan: string | undefined, providerLabel: string): string | null {
+  const trimmed = plan?.trim().replace(/\s+(?:subscription|plan)$/iu, "") ?? "";
+  const short = ["ChatGPT", providerLabel].reduce(stripLeadingWord, trimmed);
+  return short.length > 0 && short.toLowerCase() !== providerLabel.toLowerCase() ? short : null;
+}
+
+export interface SidebarUsageAccountLabels {
+  readonly accountLabel: string | null;
+  readonly detail: string | null;
+}
+
+/**
+ * Splits what the server knows about an account into a short label and a line of detail.
+ * An instance name such as "Claude Team (alex@example.com, Acme Corp)" gives "Team" and
+ * "alex@example.com · Acme Corp"; a name that says nothing beyond its provider falls back to
+ * the plan ("Pro 500"). Nothing is repeated between the provider name, the label and the detail.
+ */
+export function resolveAccountLabels(
+  account: Pick<LimitAccount, "displayName" | "email" | "plan">,
+  providerLabel: string,
+): SidebarUsageAccountLabels {
+  const displayName = account.displayName?.trim() ?? "";
+  const parenthetical = /^(.*?)\s*\(([^()]*)\)$/u.exec(displayName);
+  const name = stripLeadingWord((parenthetical?.[1] ?? displayName).trim(), providerLabel);
+  const nameIsProvider = name.toLowerCase() === providerLabel.toLowerCase();
+  // A name that is only an address identifies the owner, not the kind of account.
+  const nameIsDetail = name.includes("@");
+  const details: string[] = [];
+  const seen = new Set<string>();
+  for (const part of [
+    account.email,
+    nameIsDetail ? name : undefined,
+    ...(parenthetical?.[2]?.split(",") ?? []),
+  ]) {
+    const trimmed = part?.trim();
+    if (!trimmed || seen.has(trimmed.toLowerCase())) continue;
+    seen.add(trimmed.toLowerCase());
+    details.push(trimmed);
   }
-  if (account.email?.trim()) return account.email.trim();
-  if (account.plan?.trim()) return account.plan.trim();
-  return null;
+  const ownLabel = name.length > 0 && !nameIsProvider && !nameIsDetail ? name : null;
+  return {
+    accountLabel: ownLabel ?? shortPlanName(account.plan, providerLabel),
+    detail: details.length > 0 ? details.join(SCOPE_SEPARATOR) : null,
+  };
 }
 
 function driverRank(driver: ServerProvider["driver"]): number {
@@ -241,9 +320,11 @@ export function buildSidebarUsageSummary(
   for (const account of rawAccounts) {
     const selected = selectQuotaWindows(account.driver, account.limits.windows);
     if (selected.length === 0) continue;
-    const windows = selected.map((window) => toSidebarWindow(account.driver, window, now));
+    const windows = nestScopedWindows(
+      selected.map((window) => toSidebarWindow(account.driver, window, now)),
+    );
     const providerLabel = PROVIDER_DISPLAY_NAMES[account.driver] ?? String(account.driver);
-    const accountLabel = resolveAccountSubtitle(account, providerLabel);
+    const { accountLabel, detail } = resolveAccountLabels(account, providerLabel);
     const checkedAtMs = Date.parse(account.limits.checkedAt);
     const validCheckedAtMs = Number.isFinite(checkedAtMs) ? checkedAtMs : 0;
     if (
@@ -257,8 +338,7 @@ export function buildSidebarUsageSummary(
       driver: account.driver,
       providerLabel,
       accountLabel,
-      displayName: account.displayName ?? account.email ?? providerLabel,
-      plan: account.plan,
+      detail,
       accentColor: account.accentColor,
       checkedAtMs: validCheckedAtMs,
       primaryWindow: pickPrimaryWindow(windows),

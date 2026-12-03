@@ -1776,7 +1776,7 @@ export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
       id: "r22-sidebar-chrome-4",
       file: SIDEBAR_CHROME,
       anchor: `function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {\n  return (\n    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">\n      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />\n      <span\n        className={cn(\n          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",\n          onBackdrop ? "text-white/70" : "text-muted-foreground",\n        )}\n      >\n        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}\n        {"Code"}\n      </span>\n    </span>\n  );\n}\n`,
-      replacement: `function SidebarBrandMark({ onBackdrop: _onBackdrop }: { onBackdrop: boolean }) {\n  return (\n    <span className="inline-flex shrink-0 items-center">\n      <Tutor3Mark className="h-[21px] w-auto shrink-0" />\n    </span>\n  );\n}\n`,
+      replacement: `function SidebarBrandMark({ onBackdrop: _onBackdrop }: { onBackdrop: boolean }) {\n  return (\n    <span className="inline-flex shrink-0 items-center">\n      <Tutor3Mark className="shrink-0" />\n    </span>\n  );\n}\n`,
     },
     {
       id: "r22-index-html-1",
