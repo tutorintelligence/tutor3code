@@ -13,7 +13,7 @@ import {
 import { formatDuration, formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 
 /** Maximum account slots rendered directly in the compact sidebar header meter. */
-export const SIDEBAR_USAGE_MAX_SLOTS = 6;
+const SIDEBAR_USAGE_MAX_SLOTS = 6;
 
 export type SidebarUsagePace = "ok" | "over" | "neutral";
 
@@ -208,7 +208,7 @@ function nestScopedWindows(
  * Over-pace windows take priority (largest excess over elapsed time); otherwise pick the window
  * with the highest used percent, breaking ties in favor of weekly over session.
  */
-export function pickPrimaryWindow(windows: ReadonlyArray<SidebarUsageWindow>): SidebarUsageWindow {
+function pickPrimaryWindow(windows: ReadonlyArray<SidebarUsageWindow>): SidebarUsageWindow {
   let best = windows[0]!;
   for (let index = 1; index < windows.length; index += 1) {
     const candidate = windows[index]!;

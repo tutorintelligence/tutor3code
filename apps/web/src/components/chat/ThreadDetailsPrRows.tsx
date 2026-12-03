@@ -1,5 +1,5 @@
 import { pipe } from "effect/Function";
-import { ThreadDetailsMoreButton } from "./ThreadDetailsControl";
+import { ThreadPrStackRows } from "../../panes/ThreadPrStackRows";
 import type {
   EnvironmentId,
   ScopedThreadRef,
@@ -121,32 +121,28 @@ function ThreadDetailsPrRows({
       : pipe(visibleThreadPullRequests(links), resolveThreadPullRequestChains, pullRequestListLines)
           .map((line) => line.link)
           .filter((link) => threadPullRequestKeyOf(link) !== threadPullRequestKeyOf(currentLink));
-  if (rest.length === 0) return currentRow;
-
   return (
-    <>
-      {currentRow}
-      {expanded ? (
-        <div data-thread-details-pr-list className="flex flex-col">
-          {rest.map((link) => (
-            <ThreadDetailsPrLinkRow
-              key={threadPullRequestKeyOf(link)}
-              environmentId={row.environmentId}
-              link={link}
-              onOpen={(event) => onOpenLink(event, link.url)}
-              onActed={row.onActed}
-              onStopWatching={stopWatching(link)}
-              composerTarget={row.composerTarget}
-            />
-          ))}
-        </div>
-      ) : null}
-      <ThreadDetailsMoreButton
-        expanded={expanded}
-        remaining={rest.length}
-        onToggle={() => setExpanded(!expanded)}
-      />
-    </>
+    <ThreadPrStackRows
+      threadRef={threadRef}
+      links={links}
+      currentLink={currentLink}
+      currentNumber={row.number}
+      currentOpen={row.pr === null || row.pr.state === "open"}
+      currentRow={currentRow}
+      rest={rest}
+      expanded={expanded}
+      onToggle={() => setExpanded(!expanded)}
+      renderLink={(link) => (
+        <ThreadDetailsPrLinkRow
+          environmentId={row.environmentId}
+          link={link}
+          onOpen={(event) => onOpenLink(event, link.url)}
+          onActed={row.onActed}
+          onStopWatching={stopWatching(link)}
+          composerTarget={row.composerTarget}
+        />
+      )}
+    />
   );
 }
 
