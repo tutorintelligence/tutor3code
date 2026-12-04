@@ -113,6 +113,7 @@ import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { antigravityQuestionDispatchMode } from "../../panes/antigravityQuestionQueue";
+import { withSteerNote } from "../../panes/steerNote";
 import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
@@ -1113,7 +1114,10 @@ export function useComposerSend(input: ComposerSendInput) {
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      text: withSteerNote(
+        messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+        phase === "running" && !shouldQueueBehindActiveRun && turnDispatchMode !== "restart",
+      ),
     });
     if (
       isCurrentRouteThread() &&

@@ -51,6 +51,7 @@ const WEB_KEYBINDINGS_TEST = "apps/web/src/keybindings.test.ts";
 const DICTATION_SHORTCUT_TEST = "apps/web/src/speech/useDictationShortcut.browser.test.tsx";
 const RIGHT_PANEL_TABS_BROWSER_TEST = "apps/web/src/components/RightPanelTabs.browser.test.tsx";
 const CHAT_HEADER = "apps/web/src/components/chat/ChatHeader.tsx";
+const TIMELINE_USER_MESSAGE_ROW = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
 const COMPOSER_SEND = "apps/web/src/components/chat/useComposerSend.ts";
 const THREAD_DETAILS_PR_ROWS = "apps/web/src/components/chat/ThreadDetailsPrRows.tsx";
 const THREAD_DETAILS_USAGE = "apps/web/src/components/chat/ThreadDetailsUsage.tsx";
@@ -1926,6 +1927,51 @@ import { antigravityQuestionDispatchMode } from "../../panes/antigravityQuestion
         activePendingUserInput !== null,
       ),
       freshContext: freshArm !== undefined,
+`,
+    },
+  ],
+  // "Steer keeps earlier questions": a message sent while a turn runs tells the agent to answer
+  // any earlier question of the turn too, labelled; the user bubble hides that note.
+  "r26-steer-note": [
+    {
+      id: "r26-steer-note-1",
+      file: COMPOSER_SEND,
+      anchor: `import { antigravityQuestionDispatchMode } from "../../panes/antigravityQuestionQueue";
+`,
+      replacement: `import { antigravityQuestionDispatchMode } from "../../panes/antigravityQuestionQueue";
+import { withSteerNote } from "../../panes/steerNote";
+`,
+    },
+    {
+      id: "r26-steer-note-2",
+      file: COMPOSER_SEND,
+      anchor: `      effort: ctxSelectedPromptEffort,
+      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+    });
+`,
+      replacement: `      effort: ctxSelectedPromptEffort,
+      text: withSteerNote(
+        messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+        phase === "running" && !shouldQueueBehindActiveRun && turnDispatchMode !== "restart",
+      ),
+    });
+`,
+    },
+    {
+      id: "r26-steer-note-3",
+      file: TIMELINE_USER_MESSAGE_ROW,
+      anchor: `import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+`,
+      replacement: `import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { withoutSteerNote } from "../../panes/steerNote";
+`,
+    },
+    {
+      id: "r26-steer-note-4",
+      file: TIMELINE_USER_MESSAGE_ROW,
+      anchor: `  const userMessage = resolveUserMessagePresentation(row.message);
+`,
+      replacement: `  const userMessage = resolveUserMessagePresentation(withoutSteerNote(row.message));
 `,
     },
   ],
