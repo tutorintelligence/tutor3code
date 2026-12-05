@@ -110,6 +110,8 @@ const CLIENT_RUNTIME_CONN_LAYER = "packages/client-runtime/src/connection/layer.
 const WEB_PRIMARY_TARGET = "apps/web/src/environments/primary/target.ts";
 const WEB_CONNECTION_RUNTIME = "apps/web/src/connection/runtime.ts";
 const WEB_INDEX_HTML = "apps/web/index.html";
+const WEB_INDEX_CSS = "apps/web/src/index.css";
+const APP_ROUTE_MODAL = "apps/web/src/components/AppRouteModal.tsx";
 const WEB_MANIFEST = "apps/web/public/manifest.webmanifest";
 
 export const HUNK_SETS: Readonly<Record<string, ReadonlyArray<Hunk>>> = {
@@ -1973,6 +1975,53 @@ import { withoutSteerNote } from "../../panes/steerNote";
 `,
       replacement: `  const userMessage = resolveUserMessagePresentation(withoutSteerNote(row.message));
 `,
+    },
+  ],
+  // "Safe areas in a host frame": WebKit gives a frame the screen's safe-area insets, and its host
+  // keeps it below the status bar. A framed document owns no top inset: each use of it reads one
+  // variable, 0 in a frame. The phone drawer also shows the Tutor³ mark.
+  "r27-embedded-safe-area": [
+    {
+      id: "r27-embedded-safe-area-1",
+      file: WEB_INDEX_HTML,
+      anchor: `    <script>\n      (() => {\n        const LIGHT_BACKGROUND = "#ffffff";\n`,
+      replacement: `    <script>\n      (() => {\n        // index.css gives a framed document no top safe-area inset.\n        if (window.self !== window.top) document.documentElement.dataset.framed = "true";\n        const LIGHT_BACKGROUND = "#ffffff";\n`,
+    },
+    {
+      id: "r27-embedded-safe-area-2",
+      file: WEB_INDEX_CSS,
+      anchor: `html,\nbody {\n  min-height: calc(100svh + env(safe-area-inset-top));\n  overscroll-behavior: none;\n}\n`,
+      replacement: `/* The top safe-area inset this document owns. A host keeps a frame below the status bar, though\n   WebKit still gives the framed document the screen's inset. */\n:root {\n  --safe-area-inset-top: env(safe-area-inset-top, 0px);\n}\n\nhtml[data-framed] {\n  --safe-area-inset-top: 0px;\n}\n\nhtml,\nbody {\n  min-height: calc(100svh + var(--safe-area-inset-top));\n  overscroll-behavior: none;\n}\n`,
+    },
+    {
+      id: "r27-embedded-safe-area-3",
+      file: WEB_INDEX_CSS,
+      anchor: `  overscroll-behavior-y: none;\n  padding-top: max(env(safe-area-inset-top), 0px);\n`,
+      replacement: `  overscroll-behavior-y: none;\n  padding-top: var(--safe-area-inset-top);\n`,
+    },
+    {
+      id: "r27-embedded-safe-area-4",
+      file: WEB_INDEX_CSS,
+      anchor: `@utility pt-safe {\n  padding-top: max(env(safe-area-inset-top), 0px);\n}\n`,
+      replacement: `@utility pt-safe {\n  padding-top: var(--safe-area-inset-top);\n}\n`,
+    },
+    {
+      id: "r27-embedded-safe-area-5",
+      file: SIDEBAR_CHROME,
+      anchor: `      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 `,
+      replacement: `      <div className="relative top-[calc(var(--workspace-controls-top)-var(--safe-area-inset-top))] z-10 `,
+    },
+    {
+      id: "r27-embedded-safe-area-6",
+      file: APP_ROUTE_MODAL,
+      anchor: "`max(env(safe-area-inset-top), ${nativeTitlebarHeight}px)`",
+      replacement: "`max(var(--safe-area-inset-top), ${nativeTitlebarHeight}px)`",
+    },
+    {
+      id: "r27-embedded-safe-area-7",
+      file: SIDEBAR_CHROME,
+      anchor: `        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",\n`,
+      replacement: `        "relative z-10 ml-1.5 flex h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:ml-[var(--workspace-titlebar-content-left)]",\n`,
     },
   ],
 };

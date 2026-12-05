@@ -12,6 +12,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (() => {
+        // index.css gives a framed document no top safe-area inset.
+        if (window.self !== window.top) document.documentElement.dataset.framed = "true";
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#000000";
         const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";

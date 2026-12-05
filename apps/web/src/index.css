@@ -1113,7 +1113,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    Insets resolve to 0 when the browser already constrains the layout viewport
    to the safe area. */
 @utility pt-safe {
-  padding-top: max(env(safe-area-inset-top), 0px);
+  padding-top: var(--safe-area-inset-top);
 }
 @utility pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 0px);
@@ -1756,9 +1756,19 @@ body {
   }
 }
 
+/* The top safe-area inset this document owns. A host keeps a frame below the status bar, though
+   WebKit still gives the framed document the screen's inset. */
+:root {
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+}
+
+html[data-framed] {
+  --safe-area-inset-top: 0px;
+}
+
 html,
 body {
-  min-height: calc(100svh + env(safe-area-inset-top));
+  min-height: calc(100svh + var(--safe-area-inset-top));
   overscroll-behavior: none;
 }
 
@@ -1775,7 +1785,7 @@ body {
   overflow-x: clip;
   overflow-y: hidden;
   overscroll-behavior-y: none;
-  padding-top: max(env(safe-area-inset-top), 0px);
+  padding-top: var(--safe-area-inset-top);
   padding-right: var(--desktop-window-right-resize-inset);
 }
 
