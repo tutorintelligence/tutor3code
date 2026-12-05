@@ -105,7 +105,7 @@ export function AppRouteModal({
           style={
             {
               "--app-modal-titlebar-height": `${nativeTitlebarHeight}px`,
-              "--app-modal-top-inset": `max(env(safe-area-inset-top), ${nativeTitlebarHeight}px)`,
+              "--app-modal-top-inset": `max(var(--safe-area-inset-top), ${nativeTitlebarHeight}px)`,
               "--app-modal-sm-top": `max(1.5rem, ${nativeTitlebarHeight}px)`,
             } as CSSProperties
           }
