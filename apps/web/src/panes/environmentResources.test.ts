@@ -8,6 +8,7 @@ import {
   LOW_FREE_DISK_SHARE,
   LOW_FREE_MEMORY_SHARE,
   orderEnvironmentsForReadout,
+  pickDiskSpace,
 } from "./environmentResources";
 
 const GB = 1024 ** 3;
@@ -83,6 +84,17 @@ describe("environmentResources", () => {
     expect(orderEnvironmentsForReadout([laptop, box], null)).toEqual([laptop, box]);
     // The focused thread can belong to an environment that lost its connection.
     expect(orderEnvironmentsForReadout([laptop], box)).toEqual([laptop]);
+  });
+
+  it("takes the disk from the server's sample, unless the desktop app read its own machine", () => {
+    const local = { availableBytes: 5 * GB, totalBytes: 500 * GB };
+    const sample = { diskFreeBytes: 41 * GB, diskTotalBytes: 400 * GB };
+    expect(pickDiskSpace(null, sample)).toEqual({ availableBytes: 41 * GB, totalBytes: 400 * GB });
+    expect(pickDiskSpace(local, sample)).toBe(local);
+    // An older server omits the fields, and a server whose statfs failed sends null.
+    expect(pickDiskSpace(null, {})).toBeNull();
+    expect(pickDiskSpace(null, { diskFreeBytes: 41 * GB, diskTotalBytes: null })).toBeNull();
+    expect(pickDiskSpace(null, null)).toBeNull();
   });
 
   it("reads the disk only for the machine of the desktop app", () => {

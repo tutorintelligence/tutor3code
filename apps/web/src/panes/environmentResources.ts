@@ -66,6 +66,22 @@ export function describeEnvironmentResources(input: {
   };
 }
 
+/**
+ * The desktop app's own reading of its machine wins. Otherwise the disk the server reports: a
+ * server older than the fork's server release omits it, and a server whose `statfs` failed sends null.
+ */
+export function pickDiskSpace(
+  local: DiskSpace | null,
+  snapshot: Pick<HostResourcesSnapshot, "diskFreeBytes" | "diskTotalBytes"> | null,
+): DiskSpace | null {
+  if (local !== null) return local;
+  const availableBytes = snapshot?.diskFreeBytes;
+  const totalBytes = snapshot?.diskTotalBytes;
+  return typeof availableBytes === "number" && typeof totalBytes === "number"
+    ? { availableBytes, totalBytes }
+    : null;
+}
+
 /** The environment of the focused thread comes first. The other environments keep their order. */
 export function orderEnvironmentsForReadout(
   connected: ReadonlyArray<EnvironmentId>,

@@ -51,7 +51,7 @@ export function ReadoutSettingsRows() {
       <ReadoutSwitchRow
         settingKey="showEnvironmentResources"
         searchId="environment-resources"
-        description="Show the free memory of each connected environment at the bottom of the sidebar. The desktop app adds the free disk space of its own machine. A remote environment shows memory only, because the stock server reports no disk space."
+        description="Show the free disk space and memory of each connected environment at the bottom of the sidebar. The desktop app reads the disk of its own machine. A remote environment shows the disk space its server reports, which a server older than the fork's server release does not."
       />
       <ReadoutSwitchRow
         settingKey="showAccountQuota"

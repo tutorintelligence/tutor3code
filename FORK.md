@@ -804,7 +804,7 @@ Checked in the contracts, and in a dev stack of this checkout on 2026-11-18. The
 | Number                            | Stock request or field                                                                           | Reaches the client |
 | --------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------ |
 | Free memory, total memory         | `server.getHostResources`: `availableMemoryBytes`, `totalMemoryBytes` (also `cpuUtilization`)    | Yes                |
-| Free disk space                   | None. `statfs` runs only inside the server, for the database repair and the service backup       | No                 |
+| Free disk space                   | `server.getHostResources`: `diskFreeBytes`, `diskTotalBytes` (fork server; stock sends none)     | Fork server only   |
 | Claude 5-hour and 7-day windows   | `ServerProvider.usageLimits.windows` with the ids `five_hour` and `seven_day`, for each instance | Yes                |
 | Claude weekly window of one model | The same list, id `seven_day_<model>`, label `Weekly · <Model>` (seen: `seven_day_fable`)        | Yes                |
 | Antigravity quota buckets         | The same list, ids such as `gemini-5h`, label `<Family> · 5-hour\|Weekly` (see below)            | From `v0.1.11`     |
@@ -816,14 +816,13 @@ Checked in the contracts, and in a dev stack of this checkout on 2026-11-18. The
 
 ### Environment resources (R5)
 
-The sidebar footer has one line for each connected environment, above the stock buttons: `dale-nix · RAM 12 / 64 GB`. The desktop app adds the disk of its own machine: `Laptop · 41 GB free · RAM 12 / 36 GB`. The first memory number is the free memory. The environment of the focused thread is the first line. The tooltip gives each number as a sentence.
+The sidebar footer has one line for each connected environment, above the stock buttons: `dale-nix · RAM 12 / 64 GB`. An environment that reports its disk adds it: `Laptop · 41 GB free · RAM 12 / 36 GB`. The first memory number is the free memory. The environment of the focused thread is the first line. The tooltip gives each number as a sentence.
 
 - A number is amber below 10% free disk space or 10% free memory (`LOW_FREE_DISK_SHARE`, `LOW_FREE_MEMORY_SHARE` in `apps/web/src/panes/environmentResources.ts`).
 - Each environment is asked every 30 seconds while the window shows (`ENVIRONMENT_RESOURCES_REFRESH_MS`), and one time when a hidden window shows again. A read makes the stock server sample its CPU for 200 ms. Stock asks only while a draft waits for a machine.
 - The readout has its own query on the stock request (`environmentResourcesQuery` in `apps/web/src/panes/environmentResourcesQuery.ts`). It must not read the stock atom `serverEnvironment.hostResources`. Stock load balancing ("Auto balance", `useLoadBalancedEnvironment`) gets a fresh sample from the mount of that atom, and accepts no sample older than 15 seconds. A review found that the readout held the stock atom mounted, so a new automatic draft got a sample of 0 to 30 seconds and, for a part of each cycle, no machine. The browser test mounts the stock hook 20 seconds after the readout's read and fails with the old code.
-- Disk space: a stock server sends none, so a remote environment such as `dale-nix` shows memory only. The fork cannot change that without a server fork. The desktop app reads the volume of its home directory in the Electron main process (`apps/desktop/src/ipc/methods/forkHostDisk.ts`, bridge method `getHostDiskSpace`) and shows it for the primary environment and for the service that shares the app's T3 home. A browser shows no disk number.
+- Disk space: the fork's server sends `diskFreeBytes` and `diskTotalBytes` in its sample, and a remote environment such as `dale-nix` shows them (`pickDiskSpace`). A stock server sends none, so its environment shows memory only. The desktop app reads the volume of its home directory in the Electron main process (`apps/desktop/src/ipc/methods/forkHostDisk.ts`, bridge method `getHostDiskSpace`) and shows it, in place of the server's number, for the primary environment and for the service that shares the app's T3 home.
 - The readout has a header, "Machines", that closes and opens it (Dale, 2026-11-20: "make that collapsible"). A closed readout mounts no line, so no request goes to an environment. The state is in the key `t3code-fork:resources-collapsed:v1` (`apps/web/src/panes/environmentResourcesCollapse.ts`): it is no setting, so it has a key of its own.
-- Not built: a `df` through the stock terminal requests would give the disk of a remote environment. It opens a shell on that machine for each read, and its output goes through the user's shell profile.
 
 ### Account quota (R3)
 

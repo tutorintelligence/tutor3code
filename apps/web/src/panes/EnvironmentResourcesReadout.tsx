@@ -19,6 +19,7 @@ import {
   ENVIRONMENT_RESOURCES_REFRESH_MS,
   isLocalDiskEnvironment,
   orderEnvironmentsForReadout,
+  pickDiskSpace,
   type DiskSpace,
 } from "./environmentResources";
 import { useResourcesCollapseStore } from "./environmentResourcesCollapse";
@@ -84,14 +85,14 @@ function EnvironmentResourcesRow({
 }) {
   const environment = useEnvironment(environmentId);
   // Stock asks for the same sample to pick a machine for a new thread, and shows it nowhere.
-  const { data: memory, refresh } = useEnvironmentQuery(
+  const { data: sample, refresh } = useEnvironmentQuery(
     environmentResourcesQuery({ environmentId, input: {} }),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the query has no refresh interval, so a timer and the window's return to view ask the environment again
   useEffect(() => runWhileVisible(refresh), [refresh]);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
-  const disk = useLocalDiskSpace(
+  const localDisk = useLocalDiskSpace(
     isLocalDiskEnvironment({
       environmentId,
       hasDiskReader: localDiskSpaceReader() !== null,
@@ -99,8 +100,9 @@ function EnvironmentResourcesRow({
       hostEnvironmentId,
     }),
   );
+  const disk = pickDiskSpace(localDisk, sample);
   const label = environment?.label ?? environmentId;
-  const view = describeEnvironmentResources({ label, memory, disk });
+  const view = describeEnvironmentResources({ label, memory: sample, disk });
   if (view.diskText === null && view.memoryText === null) return null;
   return (
     <Tooltip>
