@@ -1,0 +1,87 @@
+name: Linux server archives
+
+on:
+  push:
+    tags: ["server-v*"]
+  pull_request:
+    paths:
+      - .github/workflows/linux-server-release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'tutorintelligence/tutor3code'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            version=0.0.0-pr."$GITHUB_RUN_ID"
+          elif [[ "$GITHUB_REF_NAME" =~ ^server-v([0-9]+\.[0-9]+\.[0-9]+)-tutor\.([1-9][0-9]*)$ ]]; then
+            version="${BASH_REMATCH[1]}-tutor.${BASH_REMATCH[2]}"
+          else
+            echo "::error::Expected server-vX.Y.Z-tutor.N" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+      - name: Build and smoke-test the native archive
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          # Release binaries load the system policy and ignore development path overrides.
+          T3CODE_TELEMETRY_CHANNEL: stable
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf
+          node scripts/update-release-package-versions.ts "$VERSION"
+          vp run --filter t3 build
+          node apps/server/scripts/cli.ts build-exe --verbose
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/monitor/linux-$ARCH"
+          cp native/resource-monitor/target/release/t3-resource-monitor "$RUNNER_TEMP/monitor/linux-$ARCH/"
+          node scripts/build-cli-archive.ts --platform linux --arch "$ARCH" --version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/monitor" --output-dir release-cli
+          node scripts/smoke-cli-archive.ts --archive "release-cli/t3-$VERSION-linux-$ARCH.tar.gz" --expect-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: server-linux-${{ matrix.arch }}
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: server-linux-*
+          merge-multiple: true
+      - name: Publish both architectures together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#server-v}
+          archives=("t3-$version-linux-x64.tar.gz" "t3-$version-linux-arm64.tar.gz")
+          sha256sum "${archives[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "Linux server $version" --notes "Native x64 and arm64 CLI and server archives." \
+            "${archives[@]}" SHA256SUMS
