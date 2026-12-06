@@ -594,7 +594,13 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
     HttpApiEndpoint.get("session", "/api/auth/session", {
       headers: OptionalBearerHeaders,
       success: AuthSessionState,
-      error: [EnvironmentInternalError],
+      error: EnvironmentSessionCreationErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("jwtToken", "/api/auth/jwt/token", {
+      success: AuthAccessTokenResult,
+      error: EnvironmentSessionCreationErrors,
     }),
   )
   .add(

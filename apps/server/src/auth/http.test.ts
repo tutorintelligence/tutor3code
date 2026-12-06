@@ -1,3 +1,5 @@
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { vi } from "vite-plus/test";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -5,6 +7,7 @@ import {
   AuthEnvironmentBootstrapTokenType,
   AuthAccessTokenType,
   EnvironmentHttpApi,
+  type ManagedPolicyDocument,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -45,26 +48,30 @@ const layerConfig = Layer.effect(
   }),
 ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-http-test-" })));
 
-const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
-  Layer.provide(ManagedPolicy.layerTest()),
-  Layer.provide(SqlitePersistence.layerMemory),
-  Layer.provide(ServerSecretStore.layer),
-  Layer.provide(ServerEnvironment.layerIdentity),
-  Layer.provide(layerConfig),
-);
-const layerRoutes = HttpApiBuilder.layer(AuthTestApi).pipe(
-  Layer.provide(AuthHttp.layer),
-  Layer.provide(AuthHttp.layerAuthenticatedAuth),
-  Layer.provideMerge(layerEnvironmentAuth),
-  Layer.provide(layerConfig),
-  Layer.provideMerge(
-    HttpPlatform.layer.pipe(
-      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-      Layer.provideMerge(Etag.layerWeak),
+const environmentAuthWith = (policy?: ManagedPolicyDocument) =>
+  EnvironmentAuth.layer.pipe(
+    Layer.provide(ManagedPolicy.layerTest(policy)),
+    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provide(ServerSecretStore.layer),
+    Layer.provide(ServerEnvironment.layerIdentity),
+    Layer.provide(layerConfig),
+  );
+const routesWith = (policy?: ManagedPolicyDocument) =>
+  HttpApiBuilder.layer(AuthTestApi).pipe(
+    Layer.provide(AuthHttp.layer),
+    Layer.provide(AuthHttp.layerAuthenticatedAuth),
+    Layer.provideMerge(environmentAuthWith(policy)),
+    Layer.provide(layerConfig),
+    Layer.provideMerge(
+      HttpPlatform.layer.pipe(
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        Layer.provideMerge(Etag.layerWeak),
+      ),
     ),
-  ),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
+    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
+
+const layerRoutes = routesWith();
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const postJson = (path: string, body: unknown, headers?: Readonly<Record<string, string>>) =>
@@ -231,4 +238,94 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
       (environment) => Effect.promise(() => environment.dispose()),
     );
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.live("bootstraps an ordinary browser or bearer session with a managed JWT", () =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const store = yield* ServerSecretStore.ServerSecretStore;
+    const context = Context.make(SecureRandom.SecureRandom, random).pipe(
+      Context.add(ServerSecretStore.ServerSecretStore, store),
+    );
+    const issuer = "https://identity.example.test";
+    const email = "owner@example.test";
+    const jwt = {
+      issuer,
+      jwksUrl: issuer + "/keys",
+      audience: ["console"],
+      allowedIdentities: [email],
+    };
+    const server = HttpRouter.toWebHandler(
+      routesWith({ schemaVersion: 1, organization: "Test", auth: { jwt } }),
+      { disableLogger: true },
+    );
+    yield* Effect.promise(async () => {
+      const key = await generateKeyPair("ES256");
+      const jwk = { ...(await exportJWK(key.publicKey)), kid: "test" };
+      const token = await new SignJWT({ email })
+        .setIssuer(issuer)
+        .setAudience("console")
+        .setExpirationTime("1h")
+        .setProtectedHeader({ kid: "test", alg: "ES256" })
+        .sign(key.privateKey);
+      const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        expect(String(input)).toBe(jwt.jwksUrl);
+        return Response.json({ keys: [jwk] });
+      });
+      const endpoint = "http://192.0.2.1/api/auth/";
+      const headers = { authorization: "Bearer " + token };
+      try {
+        const session = await server.handler(
+          new Request(endpoint + "session", { headers }),
+          context,
+        );
+        expect(session.status).toBe(200);
+        expect(await session.json()).toMatchObject({
+          authenticated: true,
+          sessionMethod: "browser-session-cookie",
+        });
+        const cookie = session.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+        expect(cookie).toMatch(/^t3_session_/);
+        const reload = await server.handler(
+          new Request(endpoint + "session", { headers: { cookie } }),
+          context,
+        );
+        expect(await reload.json()).toMatchObject({ authenticated: true });
+        expect(reload.headers.getSetCookie()).toEqual([]);
+        const ticket = await server.handler(
+          new Request(endpoint + "websocket-ticket", { method: "POST", headers: { cookie } }),
+          context,
+        );
+        expect(ticket.status).toBe(200);
+        const exchange = await server.handler(
+          new Request(endpoint + "jwt/token", { method: "POST", headers }),
+          context,
+        );
+        expect(exchange.status).toBe(200);
+        const { access_token } = (await exchange.json()) as { access_token: string };
+        const bearer = await server.handler(
+          new Request(endpoint + "session", {
+            headers: { authorization: "Bearer " + access_token },
+          }),
+          context,
+        );
+        expect(await bearer.json()).toMatchObject({
+          authenticated: true,
+          sessionMethod: "bearer-access-token",
+        });
+        const missing = await server.handler(
+          new Request(endpoint + "session?token=" + token),
+          context,
+        );
+        expect(await missing.json()).toMatchObject({ authenticated: false });
+      } finally {
+        fetcher.mockRestore();
+        await server.dispose();
+      }
+    });
+  }).pipe(
+    Effect.provide(ServerSecretStore.layer),
+    Effect.provide(layerConfig),
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  ),
 );

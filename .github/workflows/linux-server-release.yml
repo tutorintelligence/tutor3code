@@ -7,6 +7,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/linux-server-release.yml
+      - apps/server/**
+      - packages/contracts/**
+      - pnpm-lock.yaml
 
 permissions:
   contents: read
@@ -47,6 +50,9 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+      - name: Test session bootstrap and socket activation
+        run: vp test run --maxWorkers=2 src/auth/managedJwt.test.ts src/auth/http.test.ts src/socketActivation.test.ts
+        working-directory: apps/server
       - name: Build and smoke-test the native archive
         env:
           VERSION: ${{ steps.meta.outputs.version }}

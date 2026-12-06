@@ -127,6 +127,8 @@ export type ManagedPolicySummaryLimits = typeof ManagedPolicySummaryLimits.Type;
  * starting anyway would look managed without being managed.
  */
 export const ManagedPolicyDocument = Schema.Struct({
+  // Decode JWT settings separately so an invalid SSO configuration cannot disable pairing.
+  auth: Schema.optionalKey(Schema.Struct({ jwt: Schema.optionalKey(Schema.Unknown) })),
   schemaVersion: Schema.Literal(1),
   /** Shown to users as "Managed by <organization>". */
   organization: TrimmedNonEmptyString,

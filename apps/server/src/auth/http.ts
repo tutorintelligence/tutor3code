@@ -1,5 +1,6 @@
 import {
   authScopeRequiredResponse,
+  authScopeResponse,
   AuthAccessTokenType,
   AuthAccessWriteScope,
   AuthStandardClientScopes,
@@ -22,7 +23,7 @@ import {
   mcpClientScopes,
 } from "@t3tools/contracts";
 import type { AuthEnvironmentScope, DpopFailureReason } from "@t3tools/contracts";
-import { parseOAuthScope } from "@t3tools/shared/oauthScope";
+import { encodeOAuthScope, parseOAuthScope } from "@t3tools/shared/oauthScope";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -298,6 +299,26 @@ export const layer = HttpApiBuilder.group(
             yield* annotateEnvironmentRequest(args.endpoint.name);
             const request = yield* HttpServerRequest.HttpServerRequest;
             const result = yield* serverAuth.getSessionState(request);
+            if (!result.authenticated) {
+              const issued = yield* serverAuth.exchangeJwt(request, "browser-session-cookie");
+              if (issued) {
+                yield* appendCredentialResponseHeaders;
+                yield* appendSessionCookie(
+                  request,
+                  sessions.cookieName,
+                  issued.token,
+                  issued.expiresAt,
+                );
+                return {
+                  authenticated: true as const,
+                  auth: result.auth,
+                  ...authScopeResponse(issued.scopes),
+                  sessionMethod: issued.method,
+                  sessionId: issued.sessionId,
+                  expiresAt: DateTime.toUtc(issued.expiresAt),
+                };
+              }
+            }
             const credential = EnvironmentAuth.selectRequestCredential(
               request,
               sessions.cookieName,
@@ -319,8 +340,40 @@ export const layer = HttpApiBuilder.group(
             }
             return result;
           },
+          Effect.catchTag("ServerAuthInvalidCredentialError", () =>
+            failEnvironmentAuthInvalid("invalid_credential"),
+          ),
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("internal_error", error),
+          ),
+        ),
+      )
+      .handle(
+        "jwtToken",
+        Effect.fn("environment.auth.jwtToken")(
+          function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.name);
+            yield* appendCredentialResponseHeaders;
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            const issued = yield* serverAuth.exchangeJwt(request, "bearer-access-token");
+            if (!issued) return yield* failEnvironmentAuthInvalid("invalid_credential");
+            const now = yield* DateTime.now;
+            return {
+              access_token: issued.token,
+              issued_token_type: AuthAccessTokenType,
+              token_type: "Bearer" as const,
+              expires_in: Math.max(
+                0,
+                Math.floor((issued.expiresAt.epochMilliseconds - now.epochMilliseconds) / 1000),
+              ),
+              scope: encodeOAuthScope(issued.scopes),
+            };
+          },
+          Effect.catchTag("ServerAuthInvalidCredentialError", () =>
+            failEnvironmentAuthInvalid("invalid_credential"),
+          ),
+          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+            failEnvironmentInternal("access_token_issuance_failed", error),
           ),
         ),
       )

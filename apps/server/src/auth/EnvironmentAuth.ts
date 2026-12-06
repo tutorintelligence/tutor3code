@@ -47,6 +47,8 @@ import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { REUSABLE_DEV_SESSION_EXPIRES_AT, resolveReusableDevAuth } from "./ReusableDevAuth.ts";
+import { createManagedJwtVerifier, jwtFailureReason } from "./managedJwt.ts";
+import { deriveAuthClientMetadata } from "./utils.ts";
 import { verifyRequestDpopProof } from "./dpop.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -506,6 +508,13 @@ export class EnvironmentAuth extends Context.Service<
     readonly getSessionState: (
       request: HttpServerRequest.HttpServerRequest,
     ) => Effect.Effect<AuthSessionState, ServerAuthInternalError>;
+    readonly exchangeJwt: (
+      request: HttpServerRequest.HttpServerRequest,
+      method: "browser-session-cookie" | "bearer-access-token",
+    ) => Effect.Effect<
+      SessionStore.IssuedSession | undefined,
+      ServerAuthInvalidCredentialError | ServerAuthInternalError
+    >;
     readonly createBrowserSession: (
       credential: string,
       requestMetadata: AuthClientMetadata,
@@ -976,6 +985,55 @@ export const make = Effect.gen(function* () {
       ),
       connectTrustLock.withPermits(1),
     );
+
+  const rawJwt = managedPolicy.document?.auth?.jwt;
+  const verifyJwt =
+    rawJwt === undefined
+      ? undefined
+      : yield* Effect.try({
+          try: () => createManagedJwtVerifier(rawJwt),
+          catch: (cause) =>
+            new ServerAuthInvalidCredentialError({ diagnostic: jwtFailureReason(cause) }),
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("JWT sign-in disabled", { reason: error.diagnostic }).pipe(
+              Effect.as(undefined),
+            ),
+          ),
+        );
+  const exchangeJwt: EnvironmentAuth["Service"]["exchangeJwt"] = Effect.fn(
+    "EnvironmentAuth.exchangeJwt",
+  )(function* (request, method) {
+    if (!verifyJwt || !ManagedLimits.allowsRemoteClients(managedPolicy)) return undefined;
+    if (
+      method === "browser-session-cookie" &&
+      !isBrowserOriginAllowed(request, trustedBrowserOrigins)
+    ) {
+      return undefined;
+    }
+    const since = yield* Ref.get(otherSessionRevocations);
+    const subject = yield* Effect.tryPromise({
+      try: () => verifyJwt(request.headers),
+      catch: (cause) =>
+        new ServerAuthInvalidCredentialError({ diagnostic: jwtFailureReason(cause) }),
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning("JWT sign-in rejected", { reason: error.diagnostic }),
+      ),
+    );
+    if (subject === undefined) return undefined;
+    return yield* issueUnlessOthersRevokedSince(
+      since,
+      sessions
+        .issue({
+          subject,
+          method,
+          scopes: AuthStandardClientScopes,
+          client: deriveAuthClientMetadata({ request }),
+        })
+        .pipe(Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause }))),
+    );
+  });
 
   const createBrowserSession: EnvironmentAuth["Service"]["createBrowserSession"] = Effect.fn(
     "EnvironmentAuth.createBrowserSession",
@@ -1769,6 +1827,7 @@ export const make = Effect.gen(function* () {
       return Effect.succeed(descriptor);
     }),
     getSessionState,
+    exchangeJwt,
     createBrowserSession,
     exchangeBootstrapCredentialForAccessToken,
     renewAccessToken,
