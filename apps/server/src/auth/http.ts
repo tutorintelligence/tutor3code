@@ -300,7 +300,10 @@ export const layer = HttpApiBuilder.group(
             const request = yield* HttpServerRequest.HttpServerRequest;
             const result = yield* serverAuth.getSessionState(request);
             if (!result.authenticated) {
-              const issued = yield* serverAuth.exchangeJwt(request, "browser-session-cookie");
+              const issued = yield* serverAuth.exchangeJwt(request, "browser-session-cookie").pipe(
+                // The web client uses an unauthenticated state to offer pairing after SSO fails.
+                Effect.catchTags({ ServerAuthInvalidCredentialError: () => Effect.void }),
+              );
               if (issued) {
                 yield* appendCredentialResponseHeaders;
                 yield* appendSessionCookie(
@@ -340,9 +343,6 @@ export const layer = HttpApiBuilder.group(
             }
             return result;
           },
-          Effect.catchTag("ServerAuthInvalidCredentialError", () =>
-            failEnvironmentAuthInvalid("invalid_credential"),
-          ),
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("internal_error", error),
           ),
@@ -369,9 +369,10 @@ export const layer = HttpApiBuilder.group(
               scope: encodeOAuthScope(issued.scopes),
             };
           },
-          Effect.catchTag("ServerAuthInvalidCredentialError", () =>
-            failEnvironmentAuthInvalid("invalid_credential"),
-          ),
+          Effect.catchTags({
+            ServerAuthInvalidCredentialError: () =>
+              failEnvironmentAuthInvalid("invalid_credential"),
+          }),
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("access_token_issuance_failed", error),
           ),

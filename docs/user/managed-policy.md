@@ -136,10 +136,12 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 
 An administrator can let named people sign in through an OIDC issuer or another issuer with a JSON Web Key Set (JWKS). A reverse proxy can forward the signed token to T3's session endpoint. Authorize the destination before forwarding a reusable identity token. Each successful sign-in grants the standard T3 client scopes, including the ability to run commands as the server user.
 
-Add an `auth` block to the policy file:
+For example, this policy accepts one engineer:
 
 ```json
 {
+  "schemaVersion": 1,
+  "organization": "Example Corp",
   "auth": {
     "jwt": {
       "issuer": "https://identity.example.org",
@@ -151,12 +153,12 @@ Add an `auth` block to the policy file:
 }
 ```
 
-Send `Authorization: Bearer <jwt>` with `GET /api/auth/session`. T3 verifies the token and sets its usual browser session cookie. Reloads and WebSocket tickets use that session. A program can instead send the header with `POST /api/auth/jwt/token` to obtain a T3 bearer session. Pairing continues to work when the provider is unavailable.
+Send `Authorization: Bearer <jwt>` with `GET /api/auth/session`. T3 verifies the token and sets its usual browser session cookie. Reloads and WebSocket tickets use that session. A program can instead send the header with `POST /api/auth/jwt/token` to obtain a T3 bearer session. If `limits.clients` is set, include `"remote"` to enable identity-provider sign-in. Pairing continues to work when the provider is unavailable. Validate the policy with `t3 policy check`. At startup, invalid JWT settings disable SSO and produce a `JWT sign-in disabled` warning. To withdraw access, remove the identity from the allowlist, restart T3, and revoke its existing T3 sessions.
 
-T3 reads signing keys from the issuer's OIDC discovery document, or from an explicit HTTPS `jwksUrl`. It caches keys and limits refreshes during rotation. Tokens need an RS256 or ES256 signature, a key ID, the exact issuer, a valid expiration, and an allowed audience and identity. T3 checks `nbf` when present. The optional `clockSkewSeconds` defaults to 60.
+T3 reads signing keys from the issuer's OIDC discovery document, or from an explicit HTTPS `jwksUrl`. Tokens need an RS256 or ES256 signature, a key ID, the exact issuer, a valid expiration, and an allowed audience and identity. T3 checks `nbf` when present. The optional `clockSkewSeconds` defaults to 60.
 
 `tokenHeader` defaults to `Authorization`. A custom header also takes the `Bearer` scheme. `audienceClaim` defaults to `aud` and `identityClaim` to `email`. Each entry in `expectClaims` must exactly match the signed JSON value, including its type. T3 accepts identity tokens only in the configured header. Existing session cookies continue to carry T3 credentials.
 
 ### systemd socket activation
 
-A system `.socket` unit can hold the TCP listener across server restarts. Set its `ListenStream` to the same numeric IP address and port as `t3 serve --host … --port …` in the associated service. T3 accepts one listening descriptor supplied by systemd for its PID, and checks the bound address against its configured address before serving HTTP.
+A system `.socket` unit can hold the TCP listener across server restarts. Set its `ListenStream` to the same numeric IP address and port as `t3 serve --host … --port …` in the associated service. Configure one TCP listener per service.

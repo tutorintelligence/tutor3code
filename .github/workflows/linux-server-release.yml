@@ -70,7 +70,11 @@ jobs:
           cp native/resource-monitor/target/release/t3-resource-monitor "$RUNNER_TEMP/monitor/linux-$ARCH/"
           node scripts/build-cli-archive.ts --platform linux --arch "$ARCH" --version "$VERSION" \
             --resource-monitor-dir "$RUNNER_TEMP/monitor" --output-dir release-cli
-          node scripts/smoke-cli-archive.ts --archive "release-cli/t3-$VERSION-linux-$ARCH.tar.gz" --expect-version "$VERSION"
+          archive="release-cli/t3-$VERSION-linux-$ARCH.tar.gz"
+          node scripts/smoke-cli-archive.ts --archive "$archive" --expect-version "$VERSION"
+          mkdir "$RUNNER_TEMP/activated"
+          tar -xf "$archive" --strip-components=1 -C "$RUNNER_TEMP/activated"
+          python3 scripts/fork/smoke-socket-activation.py "$RUNNER_TEMP/activated/t3"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: server-linux-${{ matrix.arch }}

@@ -275,6 +275,64 @@ it.live("bootstraps an ordinary browser or bearer session with a managed JWT", (
       const endpoint = "http://192.0.2.1/api/auth/";
       const headers = { authorization: "Bearer " + token };
       try {
+        for (const authorization of [
+          "Bearer stale.session",
+          "DPoP stale.session",
+          "Bearer e30.e30.AA",
+        ]) {
+          const state = await server.handler(
+            new Request(endpoint + "session", { headers: { authorization } }),
+            context,
+          );
+          expect(state.status).toBe(200);
+          expect(await state.json()).toMatchObject({ authenticated: false });
+          expect(state.headers.getSetCookie()).toHaveLength(0);
+          const exchange = await server.handler(
+            new Request(endpoint + "jwt/token", { method: "POST", headers: { authorization } }),
+            context,
+          );
+          expect(exchange.status).toBe(401);
+        }
+        const crossOrigin = await server.handler(
+          new Request(endpoint + "session", {
+            headers: { ...headers, origin: "https://untrusted.example" },
+          }),
+          context,
+        );
+        expect(await crossOrigin.json()).toMatchObject({ authenticated: false });
+        expect(crossOrigin.headers.getSetCookie()).toHaveLength(0);
+        for (const document of [
+          { schemaVersion: 1 as const, organization: "Test", auth: { jwt: { issuer: null } } },
+          {
+            schemaVersion: 1 as const,
+            organization: "Test",
+            auth: { jwt },
+            limits: { clients: ["local-browser"] as const },
+          },
+        ]) {
+          const restricted = HttpRouter.toWebHandler(routesWith(document), { disableLogger: true });
+          try {
+            const state = await restricted.handler(
+              new Request(endpoint + "session", { headers }),
+              context,
+            );
+            expect(await state.json()).toMatchObject({ authenticated: false });
+            const exchange = await restricted.handler(
+              new Request(endpoint + "jwt/token", { method: "POST", headers }),
+              context,
+            );
+            expect(exchange.status).toBe(401);
+            if (!document.limits) {
+              const paired = await restricted.handler(
+                postJson("/api/auth/browser-session", { credential: DEV_TOKEN }),
+                context,
+              );
+              expect(paired.status).toBe(200);
+            }
+          } finally {
+            await restricted.dispose();
+          }
+        }
         const session = await server.handler(
           new Request(endpoint + "session", { headers }),
           context,
@@ -324,8 +382,11 @@ it.live("bootstraps an ordinary browser or bearer session with a managed JWT", (
       }
     });
   }).pipe(
-    Effect.provide(ServerSecretStore.layer),
-    Effect.provide(layerConfig),
-    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    Effect.provide(
+      ServerSecretStore.layer.pipe(
+        Layer.provideMerge(layerConfig),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
   ),
 );

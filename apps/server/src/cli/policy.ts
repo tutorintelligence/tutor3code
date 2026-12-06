@@ -10,6 +10,7 @@ import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
+import { createManagedJwtVerifier, jwtFailureReason } from "../auth/managedJwt.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { listManageableSettings } from "../policy/managedSettings.ts";
 import { macosProfile, windowsAdml, windowsAdmx } from "../policy/policyTemplates.ts";
@@ -105,6 +106,14 @@ const checkCommand = Command.make("check", {
         });
       }
       const policy = yield* ManagedPolicy.load(policyFile);
+      const jwt = policy.document?.auth?.jwt;
+      if (jwt !== undefined) {
+        yield* Effect.try({
+          try: () => createManagedJwtVerifier(jwt),
+          catch: (error) =>
+            new CliError.UserError({ cause: file, userMessage: jwtFailureReason(error) }),
+        });
+      }
       yield* Console.log(describePolicy(policy, yield* ManagedPolicy.loadedPolicy(policy)));
     }),
   ),

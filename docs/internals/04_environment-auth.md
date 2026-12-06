@@ -5,6 +5,9 @@ credentials belong to a separate trust boundary, described in [T3 Connect](./06_
 token is never an environment login. See [SECURITY.md](../../SECURITY.md) for the overall threat
 model.
 
+An administrator can also trust a JWT issuer through [managed policy](../user/managed-policy.md#sign-in-through-an-identity-provider).
+The open session-status route can exchange the configured request header for a browser cookie. An explicit bearer exchange uses the same verifier and session store. A failed sign-in leaves the session unauthenticated, and the browser can still offer pairing. Restrict token forwarding to the authenticated upstream and its sign-in endpoint.
+
 ## Scoped sessions and delegation
 
 - **Narrowing only.** Pairing delegates a set of scopes. Exchanging a bootstrap credential can

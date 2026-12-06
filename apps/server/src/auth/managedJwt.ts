@@ -20,8 +20,10 @@ class JwtPolicyError extends Schema.TaggedError<JwtPolicyError>()("JwtPolicyErro
   message: Schema.String,
 }) {}
 
+const isJwtPolicyError = Schema.is(JwtPolicyError);
+
 export function jwtFailureReason(error: unknown): string {
-  if (Schema.is(JwtPolicyError)(error)) return error.message;
+  if (isJwtPolicyError(error)) return error.message;
   if (error instanceof errors.JOSEError) return error.code;
   return "identity provider unavailable";
 }
@@ -92,7 +94,7 @@ export function createManagedJwtVerifier(raw: unknown, fetcher: typeof fetch = f
     const value = headers[header];
     if (value === undefined) return undefined;
     const token = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(value)?.[1];
-    if (!token) throw new JwtPolicyError({ message: "expected a signed bearer JWT" });
+    if (!token) return undefined;
     const { alg, kid } = decodeProtectedHeader(token);
     if ((alg !== "RS256" && alg !== "ES256") || typeof kid !== "string" || !kid) {
       throw new JwtPolicyError({ message: "unsupported signing algorithm or missing key ID" });

@@ -1,6 +1,4 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import * as Clock from "effect/Clock";
-import * as Effect from "effect/Effect";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createManagedJwtVerifier } from "./managedJwt.ts";
 
@@ -14,7 +12,7 @@ const policy = {
 const claims = {
   iss: issuer,
   aud: "console",
-  exp: Math.floor(Effect.runSync(Clock.currentTimeMillis) / 1000) + 3600,
+  exp: Math.floor(vi.getRealSystemTime() / 1000) + 3600,
   email: "owner@example.com",
   token_use: "id",
   email_verified: true,
@@ -111,7 +109,7 @@ describe("managed JWT sign-in", () => {
     provider.rotate();
     await expect(verify({ authorization: token })).rejects.toThrow();
     expect(provider.fetcher).toHaveBeenCalledTimes(2);
-    const now = Effect.runSync(Clock.currentTimeMillis);
+    const now = vi.getRealSystemTime();
     const monotonic = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 31_000);
     const clock = vi.spyOn(Date, "now").mockReturnValue(now + 31_000);
     try {
@@ -121,6 +119,18 @@ describe("managed JWT sign-in", () => {
       monotonic.mockRestore();
     }
     expect(provider.fetcher).toHaveBeenCalledTimes(3);
+  });
+  it.each([
+    { issuer: "http://identity.example.test" },
+    { issuer: "https://user@identity.example.test" },
+    { issuer: "https://identity.example.test?pool=1" },
+    { jwksUrl: "http://identity.example.test/keys" },
+    { tokenHeader: "Cookie" },
+    { tokenHeader: "set-cookie" },
+    { tokenHeader: "proxy-authorization" },
+    { tokenHeader: "bad header" },
+  ])("validates the configured endpoints and header %#", (settings) => {
+    expect(() => createManagedJwtVerifier({ ...policy, ...settings })).toThrow();
   });
   it("fails closed on invalid policy, discovery, or unavailable keys", async () => {
     expect(() => createManagedJwtVerifier({ ...policy, issuer: undefined })).toThrow();
