@@ -10,6 +10,12 @@ A runbook for an agent that moves the fork to a newer upstream stable tag. FORK.
 - Push only when the owner says so. A push of `main` is a force push.
 - One heavy job at a time (install, typecheck, tests, dev stack), under `nice -n 10`.
 
+## Linux server releases
+
+Update `scripts/fork/linux-server-base` when moving the fork's default branch to another upstream release. The scheduled Linux sync rebases the fork's changes from that base onto the latest stable upstream tag in a temporary checkout. It leaves the default branch intact. A conflict fails the workflow before any tag is pushed.
+
+A tag such as `server-v0.1.14-tutor.1` builds both native Linux archives. The release workflow smoke-tests each archive before publishing them together with SHA256SUMS. To ship another reviewed fork patch on the same upstream version, use the next numeric Tutor revision. Web embeds keep their own tags.
+
 ## Steps
 
 1. Pick the tag: `git fetch origin --tags`, then the newest stable `vX.Y.Z` (not a nightly). Note the old tag (the base of `main`) and the number of upstream commits between them.

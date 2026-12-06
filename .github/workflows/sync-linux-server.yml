@@ -1,0 +1,69 @@
+name: Rebase Linux server release
+
+on:
+  # Finish before the Nix pin check at 08:00 UTC.
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-linux-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.repository == 'tutorintelligence/tutor3code' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Tag the fork patches rebased onto the latest upstream release
+        run: |
+          set -euo pipefail
+          upstream=pingdotgg/t3code
+          version_tag=$(gh api "repos/$upstream/releases/latest" --jq .tag_name)
+          [[ $version_tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Unexpected upstream tag $version_tag"; exit 1;
+          }
+          tag="server-$version_tag-tutor.1"
+          git init -q
+          git remote add fork "https://github.com/$GITHUB_REPOSITORY.git"
+          git remote add upstream "https://github.com/$upstream.git"
+          git config user.name github-actions
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --filter=blob:none --no-tags --no-recurse-submodules fork "$GITHUB_SHA"
+          git branch fork-main FETCH_HEAD
+          git fetch --filter=blob:none --no-tags --no-recurse-submodules upstream "refs/tags/$version_tag"
+          git branch upstream-release FETCH_HEAD
+          base_tag=$(git show fork-main:scripts/fork/linux-server-base)
+          [[ $base_tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --filter=blob:none --no-tags --no-recurse-submodules upstream "refs/tags/$base_tag"
+          base=$(git rev-parse 'FETCH_HEAD^{commit}')
+          git merge-base --is-ancestor "$base" upstream-release
+          git merge-base --is-ancestor "$base" fork-main
+          # A prior run may have created the tag but failed to publish.
+          existing=$(git ls-remote --refs fork "refs/tags/$tag")
+          if [[ -n $existing ]]; then
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              exit 0
+            fi
+          else
+            git checkout -q --detach fork-main
+            if ! git rebase --onto upstream-release "$base"; then
+              git diff --name-only --diff-filter=U
+              echo "::error::The fork conflicts with $version_tag. Resolve it on a reviewed branch before retrying."
+              exit 1
+            fi
+            git merge-base --is-ancestor upstream-release HEAD
+            git tag "$tag"
+            gh auth setup-git --hostname github.com
+            git push fork "refs/tags/$tag"
+          fi
+          # A tag pushed by GITHUB_TOKEN does not trigger a push workflow.
+          gh workflow run linux-server-release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
